@@ -247,6 +247,13 @@ struct ToastBannerView: View {
 }
 
 enum FriendlyError {
+    static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return true }
+        return false
+    }
+
     static func format(_ error: Error?, fallback: String = "Terjadi kesalahan. Silakan coba lagi.") -> String {
         guard let error else { return fallback }
         let raw = error.localizedDescription

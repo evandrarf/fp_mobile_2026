@@ -262,7 +262,7 @@ struct HomeView: View {
                     }
                 }
                 .refreshable {
-                    await refreshAll()
+                    await Task { await refreshAll() }.value
                 }
             }
         }
@@ -294,7 +294,9 @@ struct HomeView: View {
             items = try await fetchedItems
             unreadChatCount = await fetchedUnread
         } catch {
-            errorMessage = FriendlyError.format(error, fallback: "Gagal memuat daftar barang.")
+            if !FriendlyError.isCancellation(error) {
+                errorMessage = FriendlyError.format(error, fallback: "Gagal memuat daftar barang.")
+            }
         }
         isLoading = false
     }

@@ -249,7 +249,7 @@ struct ItemDetailView: View {
                     .padding(.bottom, 32)
                 }
                 .refreshable {
-                    await loadItem()
+                    await Task { await loadItem() }.value
                 }
             }
 
@@ -384,7 +384,9 @@ struct ItemDetailView: View {
             item = try await ItemRepository.fetchItemById(itemId)
             if item == nil { errorMessage = "Barang tidak ditemukan." }
         } catch {
-            errorMessage = FriendlyError.format(error, fallback: "Gagal memuat detail barang.")
+            if !FriendlyError.isCancellation(error) {
+                errorMessage = FriendlyError.format(error, fallback: "Gagal memuat detail barang.")
+            }
         }
         isLoading = false
     }

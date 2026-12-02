@@ -510,7 +510,7 @@ struct VisualSearchView: View {
             .padding(.bottom, 110)
         }
         .refreshable {
-            await loadWishlistsAndMatches()
+            await Task { await loadWishlistsAndMatches() }.value
         }
     }
 
@@ -542,7 +542,9 @@ struct VisualSearchView: View {
                 filterCategory: catFilter
             )
         } catch {
-            searchError = FriendlyError.format(error, fallback: "Gagal melakukan pencarian visual.")
+            if !FriendlyError.isCancellation(error) {
+                searchError = FriendlyError.format(error, fallback: "Gagal melakukan pencarian visual.")
+            }
         }
     }
 
@@ -557,7 +559,9 @@ struct VisualSearchView: View {
                 wishlistMatches = []
             }
         } catch {
-            showToast(FriendlyError.format(error, fallback: "Gagal memuat wishlist."))
+            if !FriendlyError.isCancellation(error) {
+                showToast(FriendlyError.format(error, fallback: "Gagal memuat wishlist."))
+            }
         }
     }
 
