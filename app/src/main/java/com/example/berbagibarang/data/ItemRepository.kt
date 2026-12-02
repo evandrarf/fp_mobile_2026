@@ -63,7 +63,7 @@ object ItemRepository {
         return supabase.postgrest.rpc(
             function = "request_claim_item",
             parameters = ItemIdParam(itemId)
-        ).decodeSingle<Item>()
+        ).decodeAs<Item>()
     }
 
     /** Tahap 2 Klaim 2 Sisi: Pendonasi mengonfirmasi serah terima barang ke penerima. */
@@ -71,7 +71,7 @@ object ItemRepository {
         return supabase.postgrest.rpc(
             function = "confirm_handover_donor",
             parameters = ItemIdParam(itemId)
-        ).decodeSingle<Item>()
+        ).decodeAs<Item>()
     }
 
     /** Membatalkan / menolak pengajuan klaim yang masih menunggu konfirmasi. */
@@ -79,6 +79,6 @@ object ItemRepository {
         return supabase.postgrest.rpc(
             function = "cancel_claim_item",
             parameters = ItemIdParam(itemId)
-        ).decodeSingle<Item>()
+        ).decodeAs<Item>()
     }
 }

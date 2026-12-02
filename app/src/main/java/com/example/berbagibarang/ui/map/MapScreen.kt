@@ -267,7 +267,10 @@ fun MapScreen(
                             },
                             label = { Text(category) },
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                             )
                         )
                     }
@@ -288,7 +291,11 @@ fun MapScreen(
                             }
                         } else null,
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                 }

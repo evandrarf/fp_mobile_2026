@@ -42,10 +42,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.isSystemInDarkTheme
 import com.example.berbagibarang.ui.theme.AlertRed
 import com.example.berbagibarang.ui.theme.BrandGreen
 import com.example.berbagibarang.ui.theme.BrandGreenContainer
 import com.example.berbagibarang.ui.theme.BrandGreenOnContainer
+import com.example.berbagibarang.ui.theme.DarkPendingAmberBg
+import com.example.berbagibarang.ui.theme.DarkPendingAmberFg
 import com.example.berbagibarang.ui.theme.PendingAmberBg
 import com.example.berbagibarang.ui.theme.PendingAmberFg
 import java.text.SimpleDateFormat
@@ -63,6 +66,18 @@ val StatusDonatedFg = Color(0xFF6E6E73)
 val StatusDonatedDot = Color(0xFF8E8E93)
 val UnreadRed = AlertRed
 val WhatsAppGreen = BrandGreen
+
+@Composable
+fun statusAvailableBg(): Color = MaterialTheme.colorScheme.secondaryContainer
+
+@Composable
+fun statusAvailableFg(): Color = MaterialTheme.colorScheme.onSecondaryContainer
+
+@Composable
+fun statusPendingBg(): Color = if (isSystemInDarkTheme()) DarkPendingAmberBg else PendingAmberBg
+
+@Composable
+fun statusPendingFg(): Color = if (isSystemInDarkTheme()) DarkPendingAmberFg else PendingAmberFg
 
 fun categoryIcon(category: String): ImageVector = when (category.trim().lowercase()) {
     "semua" -> Icons.Default.Apps
@@ -192,10 +207,12 @@ fun ShimmerDonationCard(modifier: Modifier = Modifier) {
         ),
         label = "shimmerOffset"
     )
+    val baseShimmer = MaterialTheme.colorScheme.surface
+    val highlightShimmer = MaterialTheme.colorScheme.outlineVariant
     val shimmerColors = listOf(
-        Color(0xFFE0E0E0),
-        Color(0xFFF5F5F5),
-        Color(0xFFE0E0E0)
+        baseShimmer,
+        highlightShimmer,
+        baseShimmer
     )
     val brush = Brush.linearGradient(
         colors = shimmerColors,

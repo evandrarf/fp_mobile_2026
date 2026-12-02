@@ -255,6 +255,19 @@ create trigger trg_chat_messages_delete_room
     for each row
     execute function public.handle_deleted_chat_message();
 
--- REPLICA IDENTITY FULL agar event DELETE di Supabase Realtime menyertakan id pesan lama
+-- REPLICA IDENTITY FULL agar event UPDATE/DELETE di Supabase Realtime menyertakan data lama
 alter table public.chat_messages replica identity full;
 alter table public.chat_rooms replica identity full;
+alter table public.items replica identity full;
+
+do $$
+begin
+    if not exists (
+        select 1 from pg_publication_tables
+        where pubname = 'supabase_realtime'
+          and schemaname = 'public'
+          and tablename = 'items'
+    ) then
+        alter publication supabase_realtime add table public.items;
+    end if;
+end $$;

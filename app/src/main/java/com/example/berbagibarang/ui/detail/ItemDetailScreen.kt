@@ -76,13 +76,13 @@ import com.example.berbagibarang.services.LocationService
 import com.example.berbagibarang.services.UserCoordinates
 import com.example.berbagibarang.ui.components.FriendlyErrorCard
 import com.example.berbagibarang.ui.components.OsmMiniMap
-import com.example.berbagibarang.ui.components.StatusAvailableBg
-import com.example.berbagibarang.ui.components.StatusAvailableFg
 import com.example.berbagibarang.ui.components.StatusBadge
-import com.example.berbagibarang.ui.components.StatusPendingBg
-import com.example.berbagibarang.ui.components.StatusPendingFg
 import com.example.berbagibarang.ui.components.formatFriendlyError
 import com.example.berbagibarang.ui.components.formatIsoDateIndonesian
+import com.example.berbagibarang.ui.components.statusAvailableBg
+import com.example.berbagibarang.ui.components.statusAvailableFg
+import com.example.berbagibarang.ui.components.statusPendingBg
+import com.example.berbagibarang.ui.components.statusPendingFg
 import com.example.berbagibarang.ui.theme.BrandGreen
 import kotlinx.coroutines.launch
 
@@ -620,13 +620,13 @@ fun ItemDetailScreen(
                                         else -> {
                                             Surface(
                                                 shape = RoundedCornerShape(16.dp),
-                                                color = StatusPendingBg,
+                                                color = statusPendingBg(),
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Text(
                                                     text = "Barang ini sedang dalam proses konfirmasi klaim oleh $claimerLabel.",
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = StatusPendingFg,
+                                                    color = statusPendingFg(),
                                                     modifier = Modifier.padding(14.dp)
                                                 )
                                             }
@@ -783,9 +783,11 @@ private fun TwoWayVerificationCard(
             )
 
             if (recipientName != null) {
+                val badgeBg = if (item.isDonated) statusAvailableBg() else statusPendingBg()
+                val badgeFg = if (item.isDonated) statusAvailableFg() else statusPendingFg()
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (item.isDonated) StatusAvailableBg else StatusPendingBg,
+                    color = badgeBg,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -796,7 +798,7 @@ private fun TwoWayVerificationCard(
                         Icon(
                             imageVector = Icons.Default.Person,
                             contentDescription = null,
-                            tint = if (item.isDonated) StatusAvailableFg else StatusPendingFg,
+                            tint = badgeFg,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
@@ -804,7 +806,7 @@ private fun TwoWayVerificationCard(
                             else "Calon penerima: $recipientName",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (item.isDonated) StatusAvailableFg else StatusPendingFg
+                            color = badgeFg
                         )
                     }
                 }
@@ -826,7 +828,7 @@ private fun VerificationStepRow(
     ) {
         Surface(
             shape = CircleShape,
-            color = if (done) StatusAvailableBg else MaterialTheme.colorScheme.background,
+            color = if (done) statusAvailableBg() else MaterialTheme.colorScheme.background,
             modifier = Modifier.size(28.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {

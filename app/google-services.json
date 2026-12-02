@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "135513925886",
+    "project_id": "fp-pemmob-2026",
+    "storage_bucket": "fp-pemmob-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:135513925886:android:ea4c1137c01b19bc6a1daf",
+        "android_client_info": {
+          "package_name": "com.example.berbagibarang"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB6yLhhwvXKuJ-bap6tEqvyCzFcf83n-wE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

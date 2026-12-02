@@ -85,6 +85,7 @@ import com.example.berbagibarang.ui.components.ShimmerDonationCard
 import com.example.berbagibarang.ui.components.StatusBadge
 import com.example.berbagibarang.ui.components.UnreadRed
 import com.example.berbagibarang.ui.components.formatFriendlyError
+import com.example.berbagibarang.ui.components.statusPendingFg
 import com.example.berbagibarang.ui.theme.BrandGreen
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.realtime.PostgresAction
@@ -838,7 +839,7 @@ private fun FeaturedDonationItem(
                 Text(
                     text = if (item.isDonated) "Diterima oleh $claimer" else "Diajukan oleh $claimer",
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (item.isDonated) BrandGreen else Color(0xFFB45309)
+                    color = if (item.isDonated) BrandGreen else statusPendingFg()
                 )
             }
         }

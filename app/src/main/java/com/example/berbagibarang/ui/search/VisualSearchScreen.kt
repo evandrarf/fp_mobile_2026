@@ -666,9 +666,12 @@ private fun VisualSearchTabContent(
                             },
                             shape = RoundedCornerShape(12.dp),
                             colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                iconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = Color.White,
-                                selectedLeadingIconColor = Color.White
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
                             )
                         )
                     }
@@ -693,14 +696,27 @@ private fun VisualSearchTabContent(
                                 )
                             }
                         } else null,
-                        shape = RoundedCornerShape(999.dp)
+                        shape = RoundedCornerShape(999.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                        )
                     )
                     matchStrictnessOptions.forEach { opt ->
                         FilterChip(
                             selected = matchThreshold == opt.threshold,
                             onClick = { onThresholdChange(opt.threshold) },
                             label = { Text(opt.label) },
-                            shape = RoundedCornerShape(999.dp)
+                            shape = RoundedCornerShape(999.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            )
                         )
                     }
                 }
@@ -1293,12 +1309,12 @@ private fun WishlistCard(
                     }
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (matchCount > 0) Color(0xFFDCFCE7) else MaterialTheme.colorScheme.surfaceVariant
+                        color = if (matchCount > 0) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Text(
                             text = if (matchCount > 0) "$matchCount barang cocok" else "Belum ada cocok",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (matchCount > 0) Color(0xFF15803D) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (matchCount > 0) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )

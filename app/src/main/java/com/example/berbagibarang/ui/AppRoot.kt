@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.example.berbagibarang.core.supabase
+import com.example.berbagibarang.services.RealtimeNotificationManager
 import com.example.berbagibarang.ui.auth.AuthScreen
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
@@ -25,7 +26,10 @@ fun AppRoot() {
     LaunchedEffect(status) {
         when (status) {
             is SessionStatus.Authenticated -> hasAuthenticatedSession = true
-            is SessionStatus.NotAuthenticated -> hasAuthenticatedSession = false
+            is SessionStatus.NotAuthenticated -> {
+                hasAuthenticatedSession = false
+                RealtimeNotificationManager.stop()
+            }
             else -> Unit
         }
     }

@@ -67,7 +67,7 @@ import com.example.berbagibarang.services.GeminiEmbeddingService
 import com.example.berbagibarang.services.ImageUtils
 import com.example.berbagibarang.services.LocationService
 import com.example.berbagibarang.services.PlaceInfo
-import com.example.berbagibarang.ui.components.StatusAvailableFg
+import com.example.berbagibarang.ui.components.statusAvailableFg
 import com.example.berbagibarang.ui.components.formatFriendlyError
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
@@ -350,7 +350,7 @@ fun DonateScreen() {
                             val selected = category == c
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = if (selected) MaterialTheme.colorScheme.onBackground else Color.Transparent,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                                 border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
@@ -359,7 +359,7 @@ fun DonateScreen() {
                                 Text(
                                     text = c,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                                 )
                             }
@@ -390,7 +390,7 @@ fun DonateScreen() {
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = null,
-                            tint = StatusAvailableFg,
+                            tint = statusAvailableFg(),
                             modifier = Modifier.size(18.dp)
                         )
                         Text(

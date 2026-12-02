@@ -71,6 +71,7 @@ import com.example.berbagibarang.core.supabase
 import com.example.berbagibarang.data.ChatMessage
 import com.example.berbagibarang.data.ChatRepository
 import com.example.berbagibarang.data.ChatRoom
+import com.example.berbagibarang.services.NotificationHelper
 import com.example.berbagibarang.ui.components.FriendlyErrorCard
 import com.example.berbagibarang.ui.components.StatusAvailableDot
 import com.example.berbagibarang.ui.components.formatFriendlyError
@@ -160,6 +161,16 @@ fun ChatRoomScreen(
                 snackbarHostState.showSnackbar(formatFriendlyError(e, "Gagal mengirim pesan."))
             } finally {
                 isSending = false
+            }
+        }
+    }
+
+    // Tandai room ini aktif agar tidak memunculkan notifikasi popup saat sedang membaca obrolan ini
+    DisposableEffect(roomId) {
+        NotificationHelper.activeChatRoomId = roomId
+        onDispose {
+            if (NotificationHelper.activeChatRoomId == roomId) {
+                NotificationHelper.activeChatRoomId = null
             }
         }
     }
@@ -371,13 +382,13 @@ fun ChatRoomScreen(
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(18.dp),
                                         strokeWidth = 2.dp,
-                                        color = Color.White
+                                        color = MaterialTheme.colorScheme.onPrimary
                                     )
                                 } else {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Send,
                                         contentDescription = "Kirim pesan",
-                                        tint = if (draftText.isNotBlank()) Color.White
+                                        tint = if (draftText.isNotBlank()) MaterialTheme.colorScheme.onPrimary
                                         else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -580,14 +591,14 @@ private fun ChatBubble(
                 Text(
                     text = message.content,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (isMe) Color.White else MaterialTheme.colorScheme.onSurface
+                    color = if (isMe) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                 )
                 if (timeText != null) {
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = timeText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isMe) Color.White.copy(alpha = 0.78f)
+                        color = if (isMe) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f)
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.End)
                     )

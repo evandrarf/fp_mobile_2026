@@ -1,5 +1,10 @@
 package com.example.berbagibarang.ui
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,12 +28,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -37,6 +45,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.berbagibarang.core.supabase
+import com.example.berbagibarang.services.FcmTokenManager
+import com.example.berbagibarang.services.NotificationHelper
+import com.example.berbagibarang.services.RealtimeNotificationManager
 import com.example.berbagibarang.ui.chat.ChatListScreen
 import com.example.berbagibarang.ui.chat.ChatRoomScreen
 import com.example.berbagibarang.ui.detail.ItemDetailScreen
@@ -45,6 +57,7 @@ import com.example.berbagibarang.ui.home.HomeScreen
 import com.example.berbagibarang.ui.map.MapScreen
 import com.example.berbagibarang.ui.profile.ProfileScreen
 import com.example.berbagibarang.ui.search.VisualSearchScreen
+import io.github.jan.supabase.auth.auth
 
 private const val ROUTE_ITEM_DETAIL = "item_detail/{itemId}"
 private const val ROUTE_CHAT_LIST = "chat_list"
@@ -62,10 +75,40 @@ private val tabs = listOf(
 
 @Composable
 fun MainShell() {
+    val context = LocalContext.current
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
     val showBottomBar = tabs.any { it.route == current }
+
+    val currentUserId = supabase.auth.currentUserOrNull()?.id
+    val pendingNotifRoute by NotificationHelper.pendingRoute.collectAsState()
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    // Minta izin notifikasi Android 13+ dan jalankan listener Realtime WebSocket untuk notifikasi
+    LaunchedEffect(currentUserId) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !NotificationHelper.hasNotificationPermission(context)
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (currentUserId != null) {
+            RealtimeNotificationManager.start(context, currentUserId)
+            FcmTokenManager.syncCurrentToken()
+        }
+    }
+
+    // Navigasi otomatis saat pengguna mengetuk notifikasi Android
+    LaunchedEffect(pendingNotifRoute) {
+        val route = pendingNotifRoute ?: return@LaunchedEffect
+        NotificationHelper.consumePendingRoute()
+        nav.navigate(route) {
+            launchSingleTop = true
+        }
+    }
 
     fun navigateToTab(route: String) {
         nav.navigate(route) {
@@ -132,11 +175,12 @@ fun MainShell() {
             }
         }
 
-        // Signature Floating White Pill Navigation Bar (Ronas IT Dribbble style)
+        // Signature Floating White Pill Navigation Bar
         if (showBottomBar) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                 shadowElevation = 10.dp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

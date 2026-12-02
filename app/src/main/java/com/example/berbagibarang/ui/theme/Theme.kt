@@ -8,15 +8,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val DarkColorScheme = darkColorScheme(
-    primary = PureWhite,
-    onPrimary = PureBlack,
-    primaryContainer = DarkSurfaceElevated,
-    onPrimaryContainer = DarkInk,
+    primary = BrandGreen,
+    onPrimary = PureWhite,
+    primaryContainer = DarkGreenContainer,
+    onPrimaryContainer = DarkGreenOnContainer,
     secondary = BrandGreen,
     onSecondary = PureWhite,
     secondaryContainer = DarkGreenContainer,
     onSecondaryContainer = DarkGreenOnContainer,
     tertiary = BrandGreen,
+    onTertiary = PureWhite,
     background = DarkCanvas,
     onBackground = DarkInk,
     surface = DarkSurface,
@@ -24,9 +25,9 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant = DarkSurfaceElevated,
     onSurfaceVariant = DarkMutedInk,
     outline = DarkOutline,
-    outlineVariant = Color(0xFF2A2A2D),
-    error = Color(0xFFF87171),
-    onError = Color(0xFF450A0A),
+    outlineVariant = Color(0xFF2C2C2E),
+    error = AlertRed,
+    onError = PureWhite,
     errorContainer = Color(0xFF5C1515),
     onErrorContainer = Color(0xFFFECACA)
 )

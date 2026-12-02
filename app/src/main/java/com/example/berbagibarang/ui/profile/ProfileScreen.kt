@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.example.berbagibarang.core.supabase
+import com.example.berbagibarang.services.FcmTokenManager
 import com.example.berbagibarang.data.ChatRepository
 import com.example.berbagibarang.data.ItemRepository
 import com.example.berbagibarang.data.VisualSearchRepository
@@ -365,7 +366,10 @@ fun ProfileScreen(
                 Button(
                     onClick = {
                         showLogoutDialog = false
-                        scope.launch { supabase.auth.signOut() }
+                        scope.launch {
+                            FcmTokenManager.unregisterCurrentToken()
+                            supabase.auth.signOut()
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
