@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,22 +16,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Chair
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -49,17 +42,27 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.berbagibarang.ui.theme.AlertRed
+import com.example.berbagibarang.ui.theme.BrandGreen
+import com.example.berbagibarang.ui.theme.BrandGreenContainer
+import com.example.berbagibarang.ui.theme.BrandGreenOnContainer
+import com.example.berbagibarang.ui.theme.PendingAmberBg
+import com.example.berbagibarang.ui.theme.PendingAmberFg
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 
-val StatusAvailableBg = Color(0xFFDCFCE7)
-val StatusAvailableFg = Color(0xFF15803D)
-val StatusAvailableDot = Color(0xFF22C55E)
-val StatusDonatedBg = Color(0xFFF1F5F9)
-val StatusDonatedFg = Color(0xFF475569)
-val StatusDonatedDot = Color(0xFF94A3B8)
-val WhatsAppGreen = Color(0xFF25D366)
+val StatusAvailableBg = BrandGreenContainer
+val StatusAvailableFg = BrandGreenOnContainer
+val StatusAvailableDot = BrandGreen
+val StatusPendingBg = PendingAmberBg
+val StatusPendingFg = PendingAmberFg
+val StatusPendingDot = Color(0xFFF59E0B)
+val StatusDonatedBg = Color(0xFFE5E5EA)
+val StatusDonatedFg = Color(0xFF6E6E73)
+val StatusDonatedDot = Color(0xFF8E8E93)
+val UnreadRed = AlertRed
+val WhatsAppGreen = BrandGreen
 
 fun categoryIcon(category: String): ImageVector = when (category.trim().lowercase()) {
     "semua" -> Icons.Default.Apps
@@ -70,10 +73,6 @@ fun categoryIcon(category: String): ImageVector = when (category.trim().lowercas
     else -> Icons.Default.Category
 }
 
-/**
- * Mengubah exception mentah (termasuk error PostgREST / Ktor) menjadi pesan bahasa Indonesia
- * yang ramah dan aman (tidak pernah membocorkan URL atau header Authorization JWT ke UI).
- */
 fun formatFriendlyError(error: Throwable?, fallback: String = "Terjadi kesalahan. Silakan coba lagi."): String {
     val raw = error?.message.orEmpty()
     if (raw.isBlank()) return fallback
@@ -82,21 +81,20 @@ fun formatFriendlyError(error: Throwable?, fallback: String = "Terjadi kesalahan
         "pgrst205" in lower || "could not find the table" in lower ->
             "Data belum siap di server. Mohon coba beberapa saat lagi."
         "pgrst202" in lower || "could not find the function" in lower ->
-            "Fitur pencarian pintar belum aktif di server. Mohon coba beberapa saat lagi."
+            "Fitur ini belum aktif di server. Mohon coba beberapa saat lagi."
         "invalid login credentials" in lower ->
             "Email atau password salah. Periksa kembali akun Anda."
         "email not confirmed" in lower ->
-            "Email belum dikonfirmasi. Cek kotak masuk email Anda atau nonaktifkan Confirm Email di Supabase."
+            "Email belum dikonfirmasi. Cek kotak masuk email Anda."
         "user already registered" in lower ->
-            "Email ini sudah terdaftar. Silakan pindah ke tab Masuk."
+            "Email ini sudah terdaftar. Silakan masuk."
         "provider is not enabled" in lower || "unsupported provider" in lower ->
-            "Login Google belum diaktifkan di Supabase Dashboard (Authentication → Providers → Google)."
+            "Login Google belum diaktifkan di konfigurasi server."
         "unable to resolve host" in lower || "failed to connect" in lower || "timeout" in lower ->
             "Tidak dapat terhubung ke server. Periksa koneksi internet Anda."
         "row-level security" in lower || "42501" in lower ->
-            "Akses ditolak oleh kebijakan keamanan Supabase (RLS). Pastikan Anda sudah login dan policy sudah dijalankan."
+            "Anda tidak memiliki izin untuk aksi ini."
         else -> {
-            // Pangkas detail sensitif seperti URL / Headers / Authorization token
             val sanitized = raw
                 .substringBefore("\nURL:")
                 .substringBefore("URL:")
@@ -107,36 +105,33 @@ fun formatFriendlyError(error: Throwable?, fallback: String = "Terjadi kesalahan
     }
 }
 
+/**
+ * Pill badge solid ala Dribbble (#24A841 untuk Tersedia, amber untuk Menunggu, netral untuk Selesai).
+ */
 @Composable
 fun StatusBadge(
     isAvailable: Boolean,
     label: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isPending: Boolean = label.contains("Menunggu", ignoreCase = true)
 ) {
+    val bg = when {
+        isPending -> Color(0xFFD97706)
+        isAvailable -> BrandGreen
+        else -> Color(0xFF3A3A3C)
+    }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
-        color = if (isAvailable) StatusAvailableBg.copy(alpha = 0.96f) else StatusDonatedBg.copy(alpha = 0.96f),
-        shadowElevation = 1.dp
+        color = bg
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(if (isAvailable) StatusAvailableDot else StatusDonatedDot)
-            )
-            Text(
-                text = label,
-                color = if (isAvailable) StatusAvailableFg else StatusDonatedFg,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
+        Text(
+            text = label,
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
     }
 }
 
@@ -148,27 +143,15 @@ fun CategoryBadge(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
-        color = Color.White.copy(alpha = 0.92f),
-        shadowElevation = 1.dp
+        color = MaterialTheme.colorScheme.surface
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = categoryIcon(category),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(13.dp)
-            )
-            Text(
-                text = category,
-                color = Color(0xFF0F172A),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
+        Text(
+            text = category,
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
     }
 }
 
@@ -178,34 +161,22 @@ fun SimilarityBadge(
     modifier: Modifier = Modifier
 ) {
     val bg = when {
-        percent >= 70 -> Color(0xFF059669)
-        percent >= 50 -> Color(0xFF0D9488)
+        percent >= 78 -> BrandGreen
+        percent >= 72 -> Color(0xFF000000)
         else -> Color(0xFFD97706)
     }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(999.dp),
-        color = bg,
-        shadowElevation = 2.dp
+        color = bg
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.AutoAwesome,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(13.dp)
-            )
-            Text(
-                text = "$percent% Cocok",
-                color = Color.White,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        Text(
+            text = "$percent% Cocok",
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
     }
 }
 
@@ -216,62 +187,59 @@ fun ShimmerDonationCard(modifier: Modifier = Modifier) {
         initialValue = 0f,
         targetValue = 900f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1100, easing = LinearEasing),
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "shimmerOffset"
     )
     val shimmerColors = listOf(
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+        Color(0xFFE0E0E0),
+        Color(0xFFF5F5F5),
+        Color(0xFFE0E0E0)
     )
     val brush = Brush.linearGradient(
         colors = shimmerColors,
         start = Offset(translate - 300f, 0f),
-        end = Offset(translate, 250f)
+        end = Offset(translate, 220f)
     )
 
-    Card(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(190.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(brush)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(176.dp)
+                    .fillMaxWidth(0.55f)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(6.dp))
                     .background(brush)
             )
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.7f)
-                        .height(18.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(brush)
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.95f)
-                        .height(13.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(brush)
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.45f)
-                        .height(13.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(brush)
-                )
-            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.25f)
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(brush)
+            )
         }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.4f)
+                .height(13.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(brush)
+        )
     }
 }
 
@@ -282,37 +250,27 @@ fun FriendlyErrorCard(
     onRetry: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.errorContainer,
-                modifier = Modifier.size(56.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.CloudOff,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
+            Icon(
+                imageVector = Icons.Default.CloudOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(30.dp)
+            )
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
             Text(
@@ -325,10 +283,8 @@ fun FriendlyErrorCard(
                 Spacer(Modifier.height(4.dp))
                 Button(
                     onClick = onRetry,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(999.dp)
                 ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
                     Text("Coba Lagi")
                 }
             }

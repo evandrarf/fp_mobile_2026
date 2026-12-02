@@ -3,7 +3,9 @@ package com.example.berbagibarang.ui.detail
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,29 +14,30 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Directions
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.NearMe
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +48,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +63,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.example.berbagibarang.data.ChatRepository
@@ -69,16 +74,23 @@ import com.example.berbagibarang.services.DistanceUtils
 import com.example.berbagibarang.services.ExternalIntentHelper
 import com.example.berbagibarang.services.LocationService
 import com.example.berbagibarang.services.UserCoordinates
-import com.example.berbagibarang.ui.components.CategoryBadge
+import com.example.berbagibarang.ui.components.FriendlyErrorCard
 import com.example.berbagibarang.ui.components.OsmMiniMap
+import com.example.berbagibarang.ui.components.StatusAvailableBg
+import com.example.berbagibarang.ui.components.StatusAvailableFg
 import com.example.berbagibarang.ui.components.StatusBadge
-import com.example.berbagibarang.ui.components.StatusDonatedBg
-import com.example.berbagibarang.ui.components.StatusDonatedFg
-import com.example.berbagibarang.ui.components.WhatsAppGreen
+import com.example.berbagibarang.ui.components.StatusPendingBg
+import com.example.berbagibarang.ui.components.StatusPendingFg
 import com.example.berbagibarang.ui.components.formatFriendlyError
 import com.example.berbagibarang.ui.components.formatIsoDateIndonesian
+import com.example.berbagibarang.ui.theme.BrandGreen
 import kotlinx.coroutines.launch
-import java.util.Locale
+
+private enum class ClaimDialogAction {
+    REQUEST_CLAIM,
+    CONFIRM_DONOR,
+    CANCEL_CLAIM
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,7 +98,7 @@ fun ItemDetailScreen(
     itemId: String,
     onBack: () -> Unit,
     onOpenChatRoom: (String) -> Unit = {},
-    onOpenChatList: () -> Unit = {}
+    @Suppress("UNUSED_PARAMETER") onOpenChatList: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -95,16 +107,18 @@ fun ItemDetailScreen(
 
     var item by remember { mutableStateOf<Item?>(null) }
     var isLoading by remember { mutableStateOf(true) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    var userLocation by remember { mutableStateOf<UserCoordinates?>(null) }
-    var showConfirmClaimDialog by remember { mutableStateOf(false) }
+    var userLocation by remember { mutableStateOf<UserCoordinates?>(LocationService.cachedCoordinates) }
+    var isFetchingLocation by remember { mutableStateOf(false) }
+    var activeDialog by remember { mutableStateOf<ClaimDialogAction?>(null) }
     var isUpdatingStatus by remember { mutableStateOf(false) }
     var isOpeningChat by remember { mutableStateOf(false) }
 
-    fun loadItem() {
+    fun loadItem(showRefreshing: Boolean = false) {
         scope.launch {
-            isLoading = true
+            if (showRefreshing) isRefreshing = true else if (item == null) isLoading = true
             errorMessage = null
             try {
                 val fetched = ItemRepository.fetchItemById(itemId)
@@ -117,16 +131,33 @@ fun ItemDetailScreen(
                 errorMessage = formatFriendlyError(e, "Gagal memuat detail barang.")
             } finally {
                 isLoading = false
+                isRefreshing = false
             }
         }
     }
 
-    fun fetchLocation() {
+    fun fetchLocation(showFeedbackOnFail: Boolean = false) {
         scope.launch {
+            isFetchingLocation = true
             try {
-                userLocation = locationService.getCurrentCoordinates()
-            } catch (_: Exception) {
-                // Abaikan jika lokasi tidak tersedia
+                if (!locationService.isLocationEnabled()) {
+                    if (showFeedbackOnFail) {
+                        snackbarHostState.showSnackbar("GPS HP sedang mati. Nyalakan Lokasi untuk menghitung jarak.")
+                    }
+                    return@launch
+                }
+                val coords = locationService.getCurrentCoordinates()
+                if (coords != null) {
+                    userLocation = coords
+                } else if (showFeedbackOnFail) {
+                    snackbarHostState.showSnackbar("Lokasi GPS belum terbaca. Coba lagi sebentar.")
+                }
+            } catch (e: Exception) {
+                if (showFeedbackOnFail) {
+                    snackbarHostState.showSnackbar(formatFriendlyError(e, "Gagal mengambil lokasi GPS."))
+                }
+            } finally {
+                isFetchingLocation = false
             }
         }
     }
@@ -135,21 +166,46 @@ fun ItemDetailScreen(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
         if (result.values.any { it }) {
-            fetchLocation()
+            fetchLocation(showFeedbackOnFail = true)
         } else {
             scope.launch { snackbarHostState.showSnackbar("Izin lokasi ditolak.") }
         }
     }
 
-    fun markAsDonated(target: Item) {
+    fun requestLocationWithFeedback() {
+        if (locationService.hasLocationPermission()) {
+            fetchLocation(showFeedbackOnFail = true)
+        } else {
+            permissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
+
+    fun executeClaimAction(action: ClaimDialogAction, target: Item) {
         scope.launch {
             isUpdatingStatus = true
             try {
-                val updated = ItemRepository.markItemAsDonated(target.id)
+                val updated = when (action) {
+                    ClaimDialogAction.REQUEST_CLAIM -> ItemRepository.requestClaimItem(target.id)
+                    ClaimDialogAction.CONFIRM_DONOR -> ItemRepository.confirmHandoverByDonor(target.id)
+                    ClaimDialogAction.CANCEL_CLAIM -> ItemRepository.cancelClaimItem(target.id)
+                }
                 item = updated
-                snackbarHostState.showSnackbar("Status barang diubah menjadi Sudah Didonasikan!")
+                val msg = when (action) {
+                    ClaimDialogAction.REQUEST_CLAIM ->
+                        "Pengajuan klaim terkirim! Menunggu konfirmasi dari pendonasi."
+                    ClaimDialogAction.CONFIRM_DONOR ->
+                        "Serah terima terkonfirmasi! Barang resmi Sudah Didonasikan."
+                    ClaimDialogAction.CANCEL_CLAIM ->
+                        "Pengajuan klaim dibatalkan. Barang kembali Tersedia."
+                }
+                snackbarHostState.showSnackbar(msg)
             } catch (e: Exception) {
-                snackbarHostState.showSnackbar(e.message ?: "Gagal mengubah status barang.")
+                snackbarHostState.showSnackbar(formatFriendlyError(e, "Gagal memperbarui status klaim."))
             } finally {
                 isUpdatingStatus = false
             }
@@ -159,263 +215,202 @@ fun ItemDetailScreen(
     LaunchedEffect(itemId) {
         loadItem()
         if (locationService.hasLocationPermission()) {
-            fetchLocation()
+            fetchLocation(showFeedbackOnFail = false)
         }
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Detail Barang") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Kembali"
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { loadItem() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Muat ulang")
-                    }
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { _ ->
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                loadItem(showRefreshing = true)
+                if (locationService.hasLocationPermission()) {
+                    fetchLocation(showFeedbackOnFail = false)
                 }
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { padding ->
-        when {
-            isLoading && item == null -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
-                }
-            }
-
-            errorMessage != null && item == null -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = errorMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Button(onClick = { loadItem() }) {
-                            Text("Coba Lagi")
-                        }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+        ) {
+            when {
+                isLoading && item == null -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
                 }
-            }
 
-            item != null -> {
-                val currentItem = item!!
-                val distanceKm = userLocation?.let { loc ->
-                    DistanceUtils.calculateDistanceKm(
-                        loc.lat,
-                        loc.lng,
-                        currentItem.latitude,
-                        currentItem.longitude
-                    )
-                }
-                val isOwnItem = currentItem.donorId == ChatRepository.currentUserId()
-                val createdFormatted = formatIsoDateIndonesian(currentItem.createdAt)
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    // Foto Barang
+                errorMessage != null && item == null -> {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(260.dp)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        AsyncImage(
-                            model = currentItem.photoUrl,
-                            contentDescription = currentItem.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                        FriendlyErrorCard(
+                            title = "Gagal Memuat Detail",
+                            message = errorMessage.orEmpty(),
+                            onRetry = { loadItem() }
                         )
                     }
+                }
+
+                item != null -> {
+                    val currentItem = item!!
+                    val currentUid = remember { ChatRepository.currentUserId() }
+                    val isOwnItem = currentItem.donorId == currentUid
+                    val isCurrentClaimer = currentItem.claimedBy != null && currentItem.claimedBy == currentUid
+                    val distanceKm = userLocation?.let { loc ->
+                        DistanceUtils.calculateDistanceKm(
+                            loc.lat,
+                            loc.lng,
+                            currentItem.latitude,
+                            currentItem.longitude
+                        )
+                    }
+                    val donatedFormatted = formatIsoDateIndonesian(currentItem.donatedAt)
 
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // Badge Kategori, Status & Milik Sendiri
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        // Rounded Hero Photo dengan Floating Circular Back Button (persis Dribbble)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(290.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(MaterialTheme.colorScheme.surface)
                         ) {
-                            CategoryBadge(category = currentItem.category)
+                            AsyncImage(
+                                model = currentItem.photoUrl,
+                                contentDescription = currentItem.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                                shadowElevation = 2.dp,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(12.dp)
+                                    .size(42.dp)
+                            ) {
+                                IconButton(onClick = onBack) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Kembali",
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+
                             StatusBadge(
                                 isAvailable = currentItem.isAvailable,
-                                label = currentItem.statusLabel
+                                label = if (isOwnItem && currentItem.isAvailable) "Milik Anda" else currentItem.statusLabel,
+                                isPending = currentItem.isPendingConfirmation,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(12.dp)
                             )
-                            if (isOwnItem) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer
-                                ) {
-                                    Text(
-                                        text = "Barang Anda",
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
                         }
 
-                        // Judul Barang
-                        Text(
-                            text = currentItem.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
-                        )
+                        // Title + Gratis + Lokasi
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = currentItem.title,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "Gratis",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = BrandGreen
+                                )
+                            }
 
-                        // Jarak & Tanggal Unggah
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth()
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.NearMe,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = if (distanceKm != null) {
-                                            DistanceUtils.formatDistance(distanceKm)
-                                        } else {
-                                            "Jarak belum diketahui"
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (distanceKm != null) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
-                                    )
-                                }
-
-                                if (distanceKm == null) {
-                                    TextButton(
-                                        onClick = {
-                                            permissionLauncher.launch(
-                                                arrayOf(
-                                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                                )
-                                            )
-                                        }
-                                    ) {
-                                        Text("Hitung Jarak")
-                                    }
-                                }
-                            }
-
-                            if (createdFormatted != null) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.CalendarToday,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = "Diunggah $createdFormatted",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-
-                        HorizontalDivider()
-
-                        // Deskripsi Barang
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Deskripsi Barang",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = currentItem.description?.takeIf { it.isNotBlank() }
-                                    ?: "Tidak ada deskripsi tambahan dari donatur.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        HorizontalDivider()
-
-                        // Bagian Lokasi & Peta Mini
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = "Lokasi Pengambilan",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = Icons.Default.LocationOn,
+                                    imageVector = Icons.Outlined.LocationOn,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Spacer(Modifier.width(6.dp))
-                                Column {
-                                    Text(
-                                        text = currentItem.areaLabel,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = String.format(
-                                            Locale.US,
-                                            "Koordinat: %.5f, %.5f",
-                                            currentItem.latitude,
-                                            currentItem.longitude
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                Text(
+                                    text = currentItem.areaLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
+                        }
 
-                            // Peta Mini OpenStreetMap
-                            Card(
-                                shape = RoundedCornerShape(14.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        // 3-Column White Rounded Spec Tiles (persis "Type | Wheel size | Gears" di Dribbble!)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            SpecTile(
+                                label = "Kategori",
+                                value = currentItem.category,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SpecTile(
+                                label = "Status",
+                                value = when {
+                                    currentItem.isDonated -> "Selesai"
+                                    currentItem.isPendingConfirmation -> "Menunggu"
+                                    else -> "Tersedia"
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            SpecTile(
+                                label = "Jarak",
+                                value = when {
+                                    distanceKm != null -> DistanceUtils.formatDistanceShort(distanceKm)
+                                    isFetchingLocation -> "..."
+                                    else -> "Cek GPS"
+                                },
+                                onClick = { requestLocationWithFeedback() },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        // Deskripsi
+                        Text(
+                            text = currentItem.description?.takeIf { it.isNotBlank() }
+                                ?: "Barang layak pakai siap didonasikan gratis ke orang sekitar.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+
+                        // Peta Mini + Rute Google Maps
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(210.dp)
+                                    .height(190.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(MaterialTheme.colorScheme.surface)
                             ) {
                                 OsmMiniMap(
                                     latitude = currentItem.latitude,
@@ -423,63 +418,63 @@ fun ItemDetailScreen(
                                     title = currentItem.title,
                                     isAvailable = currentItem.isAvailable,
                                     userLocation = userLocation,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(14.dp))
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             }
 
-                            // Tombol Navigasi ke Google Maps
-                            OutlinedButton(
-                                onClick = {
-                                    ExternalIntentHelper.openGoogleMapsNavigation(
-                                        context = context,
-                                        latitude = currentItem.latitude,
-                                        longitude = currentItem.longitude,
-                                        label = currentItem.title
-                                    ).onFailure { err ->
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                err.message ?: "Tidak dapat membuka Google Maps."
-                                            )
-                                        }
-                                    }
-                                },
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surface,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        ExternalIntentHelper.openGoogleMapsNavigation(
+                                            context = context,
+                                            latitude = currentItem.latitude,
+                                            longitude = currentItem.longitude,
+                                            label = currentItem.title
+                                        ).onFailure { err ->
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    err.message ?: "Tidak dapat membuka Google Maps."
+                                                )
+                                            }
+                                        }
+                                    }
                             ) {
-                                Icon(Icons.Default.Directions, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Navigasi ke Google Maps")
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Directions,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = "Navigasi ke Google Maps",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
 
-                        HorizontalDivider()
+                        // Kartu Verifikasi 2 Sisi (Penerima + Pendonasi)
+                        TwoWayVerificationCard(
+                            item = currentItem,
+                            donatedFormatted = donatedFormatted
+                        )
 
-                        // Bagian Serah Terima & Klaim
+                        // Primary Pill CTAs (#000000 solid black pill persis "Book now" Dribbble)
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = if (isOwnItem) "Donasi Milik Anda" else "Hubungi Donatur & Klaim Barang",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-
-                            if (isOwnItem) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = "Ini adalah barang donasi milik Anda. Anda dapat menandainya sebagai Sudah Didonasikan setelah barang diserahkan.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(12.dp)
-                                    )
-                                }
-                            } else {
-                                // Tombol Chat Donatur In-App (Realtime WebSockets)
+                            // Tombol Chat hanya muncul untuk BUKAN pemilik barang
+                            if (!isOwnItem && !currentItem.isDonated) {
                                 Button(
                                     onClick = {
                                         scope.launch {
@@ -497,119 +492,359 @@ fun ItemDetailScreen(
                                         }
                                     },
                                     enabled = !isOpeningChat,
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = Color.White
-                                    ),
+                                    shape = RoundedCornerShape(999.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(52.dp)
+                                        .height(54.dp)
                                 ) {
                                     if (isOpeningChat) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(18.dp),
                                             strokeWidth = 2.dp,
-                                            color = Color.White
+                                            color = MaterialTheme.colorScheme.onPrimary
                                         )
                                         Spacer(Modifier.width(8.dp))
                                         Text("Membuka Obrolan...")
                                     } else {
-                                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
+                                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(19.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            text = "Chat Donatur di Aplikasi",
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                        Text("Chat Donatur", fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
 
-                            // Tombol Perubahan Status: Tersedia -> Sudah Didonasikan
-                            if (currentItem.isAvailable) {
-                                Button(
-                                    onClick = { showConfirmClaimDialog = true },
-                                    enabled = !isUpdatingStatus,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(50.dp)
-                                ) {
-                                    if (isUpdatingStatus) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(20.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("Memperbarui Status...")
+                            when {
+                                currentItem.isDonated -> Unit
+
+                                currentItem.isAvailable -> {
+                                    if (isOwnItem) {
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = "Ini adalah barang donasi milik Anda. Setelah ada penerima yang mengajukan klaim, tombol konfirmasi akan muncul di sini.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(14.dp)
+                                            )
+                                        }
                                     } else {
-                                        Icon(Icons.Default.CheckCircle, contentDescription = null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            text = "Klaim & Tandai Sudah Didonasikan",
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                        OutlinedButton(
+                                            onClick = { activeDialog = ClaimDialogAction.REQUEST_CLAIM },
+                                            enabled = !isUpdatingStatus,
+                                            shape = RoundedCornerShape(999.dp),
+                                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(52.dp)
+                                        ) {
+                                            if (isUpdatingStatus) {
+                                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("Memproses...")
+                                            } else {
+                                                Icon(Icons.Default.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("Ajukan & Konfirmasi Klaim", fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
                                     }
                                 }
-                            } else {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = StatusDonatedBg,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.CheckCircle,
-                                            contentDescription = null,
-                                            tint = StatusDonatedFg
-                                        )
-                                        Text(
-                                            text = "Barang ini berstatus Sudah Didonasikan.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            color = StatusDonatedFg
-                                        )
+
+                                currentItem.isPendingConfirmation -> {
+                                    val claimerLabel = currentItem.claimedByName?.takeIf { it.isNotBlank() } ?: "Penerima"
+                                    when {
+                                        isOwnItem -> {
+                                            Button(
+                                                onClick = { activeDialog = ClaimDialogAction.CONFIRM_DONOR },
+                                                enabled = !isUpdatingStatus,
+                                                shape = RoundedCornerShape(999.dp),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = BrandGreen,
+                                                    contentColor = Color.White
+                                                ),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(54.dp)
+                                            ) {
+                                                if (isUpdatingStatus) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(18.dp),
+                                                        strokeWidth = 2.dp,
+                                                        color = Color.White
+                                                    )
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Mengonfirmasi...")
+                                                } else {
+                                                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(19.dp))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text("Konfirmasi Serah Terima ke $claimerLabel", fontWeight = FontWeight.SemiBold)
+                                                }
+                                            }
+
+                                            OutlinedButton(
+                                                onClick = { activeDialog = ClaimDialogAction.CANCEL_CLAIM },
+                                                enabled = !isUpdatingStatus,
+                                                shape = RoundedCornerShape(999.dp),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(48.dp)
+                                            ) {
+                                                Icon(Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("Tolak / Batalkan Klaim")
+                                            }
+                                        }
+
+                                        isCurrentClaimer -> {
+                                            OutlinedButton(
+                                                onClick = { activeDialog = ClaimDialogAction.CANCEL_CLAIM },
+                                                enabled = !isUpdatingStatus,
+                                                shape = RoundedCornerShape(999.dp),
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(48.dp)
+                                            ) {
+                                                Icon(Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("Batalkan Pengajuan Klaim")
+                                            }
+                                        }
+
+                                        else -> {
+                                            Surface(
+                                                shape = RoundedCornerShape(16.dp),
+                                                color = StatusPendingBg,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = "Barang ini sedang dalam proses konfirmasi klaim oleh $claimerLabel.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = StatusPendingFg,
+                                                    modifier = Modifier.padding(14.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
 
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(12.dp))
+                    }
+
+                    activeDialog?.let { action ->
+                        val claimerLabel = currentItem.claimedByName?.takeIf { it.isNotBlank() } ?: "penerima"
+                        val (dialogTitle, dialogBody, confirmLabel, isDestructive) = when (action) {
+                            ClaimDialogAction.REQUEST_CLAIM -> Quad(
+                                "Ajukan Klaim Barang?",
+                                "Pengajuan klaim untuk \"${currentItem.title}\" akan dikirim ke pendonasi. Status baru akan menjadi Sudah Didonasikan setelah pendonasi juga mengonfirmasi serah terima.",
+                                "Ya, Ajukan Klaim",
+                                false
+                            )
+                            ClaimDialogAction.CONFIRM_DONOR -> Quad(
+                                "Konfirmasi Serah Terima?",
+                                "Pastikan \"${currentItem.title}\" benar-benar diserahkan kepada $claimerLabel. Setelah dikonfirmasi kedua pihak, barang akan berstatus Sudah Didonasikan.",
+                                "Ya, Konfirmasi",
+                                false
+                            )
+                            ClaimDialogAction.CANCEL_CLAIM -> Quad(
+                                "Batalkan Pengajuan Klaim?",
+                                "Status \"${currentItem.title}\" akan dikembalikan menjadi Tersedia agar bisa diklaim kembali.",
+                                "Ya, Batalkan",
+                                true
+                            )
+                        }
+
+                        AlertDialog(
+                            onDismissRequest = { activeDialog = null },
+                            title = { Text(dialogTitle, fontWeight = FontWeight.Bold) },
+                            text = { Text(dialogBody) },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        activeDialog = null
+                                        executeClaimAction(action, currentItem)
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = if (isDestructive) {
+                                        ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                                    } else {
+                                        ButtonDefaults.buttonColors()
+                                    }
+                                ) {
+                                    Text(confirmLabel)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { activeDialog = null }) {
+                                    Text("Tutup")
+                                }
+                            }
+                        )
                     }
                 }
+            }
+        }
+    }
+}
 
-                if (showConfirmClaimDialog) {
-                    AlertDialog(
-                        onDismissRequest = { showConfirmClaimDialog = false },
-                        icon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
-                        title = { Text("Konfirmasi Klaim Barang") },
-                        text = {
-                            Text(
-                                "Apakah Anda yakin ingin mengubah status \"${currentItem.title}\" dari Tersedia menjadi Sudah Didonasikan?"
-                            )
-                        },
-                        confirmButton = {
-                            Button(
-                                onClick = {
-                                    showConfirmClaimDialog = false
-                                    markAsDonated(currentItem)
-                                }
-                            ) {
-                                Text("Ya, Sudah Didonasikan")
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { showConfirmClaimDialog = false }) {
-                                Text("Batal")
-                            }
-                        }
-                    )
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+@Composable
+private fun SpecTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun TwoWayVerificationCard(
+    item: Item,
+    donatedFormatted: String?
+) {
+    val recipientName = item.claimedByName?.takeIf { it.isNotBlank() }
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Verifikasi Serah Terima 2 Sisi",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+
+            VerificationStepRow(
+                done = item.recipientConfirmed || item.isDonated,
+                title = "Konfirmasi Penerima",
+                subtitle = when {
+                    recipientName != null && (item.recipientConfirmed || item.isDonated) ->
+                        "Terkonfirmasi oleh $recipientName"
+                    item.isDonated -> "Penerima terkonfirmasi"
+                    else -> "Belum ada pengajuan klaim"
+                }
+            )
+
+            VerificationStepRow(
+                done = item.donorConfirmed || item.isDonated,
+                title = "Konfirmasi Pendonasi",
+                subtitle = when {
+                    item.donorConfirmed || item.isDonated ->
+                        if (donatedFormatted != null) "Disetujui pada $donatedFormatted"
+                        else "Serah terima disetujui pendonasi"
+                    item.isPendingConfirmation -> "Menunggu persetujuan pendonasi"
+                    else -> "Menunggu pengajuan penerima"
+                }
+            )
+
+            if (recipientName != null) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (item.isDonated) StatusAvailableBg else StatusPendingBg,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            tint = if (item.isDonated) StatusAvailableFg else StatusPendingFg,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (item.isDonated) "Diterima oleh: $recipientName"
+                            else "Calon penerima: $recipientName",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (item.isDonated) StatusAvailableFg else StatusPendingFg
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun VerificationStepRow(
+    done: Boolean,
+    title: String,
+    subtitle: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = if (done) StatusAvailableBg else MaterialTheme.colorScheme.background,
+            modifier = Modifier.size(28.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (done) Icons.Default.CheckCircle else Icons.Default.HourglassTop,
+                    contentDescription = null,
+                    tint = if (done) BrandGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

@@ -35,13 +35,32 @@ data class Item(
     @SerialName("donor_id") val donorId: String,
     @SerialName("donor_whatsapp") val donorWhatsapp: String? = null,
     val status: String,
-    @SerialName("created_at") val createdAt: String? = null
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("claimed_by") val claimedBy: String? = null,
+    @SerialName("claimed_by_name") val claimedByName: String? = null,
+    @SerialName("recipient_confirmed") val recipientConfirmed: Boolean = false,
+    @SerialName("donor_confirmed") val donorConfirmed: Boolean = false,
+    @SerialName("donated_at") val donatedAt: String? = null
 ) {
+    val isDonated: Boolean
+        get() = status.equals(STATUS_SUDAH_DIDONASIKAN, ignoreCase = true) ||
+            status.equals(STATUS_DIDONASIKAN, ignoreCase = true)
+
+    val isPendingConfirmation: Boolean
+        get() = !isDonated && (
+            status.equals(STATUS_MENUNGGU_KONFIRMASI, ignoreCase = true) ||
+                (claimedBy != null && recipientConfirmed && !donorConfirmed)
+            )
+
     val isAvailable: Boolean
-        get() = status.equals(STATUS_TERSEDIA, ignoreCase = true)
+        get() = !isDonated && !isPendingConfirmation
 
     val statusLabel: String
-        get() = if (isAvailable) "Tersedia" else "Sudah Didonasikan"
+        get() = when {
+            isDonated -> "Sudah Didonasikan"
+            isPendingConfirmation -> "Menunggu Konfirmasi"
+            else -> "Tersedia"
+        }
 
     val areaLabel: String
         get() = listOfNotNull(kelurahan, kecamatan)
@@ -52,6 +71,7 @@ data class Item(
 
     companion object {
         const val STATUS_TERSEDIA = "tersedia"
+        const val STATUS_MENUNGGU_KONFIRMASI = "menunggu_konfirmasi"
         const val STATUS_SUDAH_DIDONASIKAN = "sudah_didonasikan"
         const val STATUS_DIDONASIKAN = "didonasikan"
 
@@ -195,5 +215,6 @@ data class ChatMessage(
     @SerialName("sender_id") val senderId: String,
     @SerialName("sender_name") val senderName: String? = null,
     val content: String,
+    @SerialName("is_read") val isRead: Boolean = false,
     @SerialName("created_at") val createdAt: String? = null
 )

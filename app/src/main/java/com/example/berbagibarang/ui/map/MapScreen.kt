@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -31,7 +33,6 @@ import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NearMe
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -104,7 +105,7 @@ fun MapScreen(
     var onlyAvailable by rememberSaveable { mutableStateOf(true) }
     var selectedItemId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    var userLocation by remember { mutableStateOf<UserCoordinates?>(null) }
+    var userLocation by remember { mutableStateOf<UserCoordinates?>(LocationService.cachedCoordinates) }
     var isFetchingLocation by remember { mutableStateOf(false) }
 
     var cameraTrigger by remember { mutableIntStateOf(0) }
@@ -214,7 +215,12 @@ fun MapScreen(
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = 84.dp)
+            )
+        }
     ) { padding ->
         Box(
             modifier = Modifier
@@ -242,6 +248,7 @@ fun MapScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(top = 12.dp)
             ) {
                 Row(
@@ -324,20 +331,13 @@ fun MapScreen(
                 }
             }
 
-            // Tombol Kontrol Peta (Refresh, Fit All, Lokasi Saya)
+            // Tombol Kontrol Peta (Fit All & Lokasi Saya — tanpa tombol refresh manual)
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SmallFloatingActionButton(
-                    onClick = { loadItems() },
-                    containerColor = MaterialTheme.colorScheme.surface
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Muat ulang pin")
-                }
-
                 SmallFloatingActionButton(
                     onClick = {
                         val pts = buildList {
@@ -376,7 +376,7 @@ fun MapScreen(
                 }
             }
 
-            // Kartu Preview Barang saat Pin Diketuk
+            // Kartu Preview Barang saat Pin Diketuk (melayang rapi di atas floating nav pill)
             AnimatedVisibility(
                 visible = selectedItem != null,
                 enter = slideInVertically { it } + fadeIn(),
@@ -384,7 +384,8 @@ fun MapScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(12.dp)
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
             ) {
                 selectedItem?.let { item ->
                     val distanceKm = userLocation?.let { loc ->
@@ -440,38 +441,63 @@ private fun MapItemPreviewCard(
     onNavigateClick: () -> Unit,
     onDetailClick: () -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 8.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(150.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.background)
             ) {
                 AsyncImage(
                     model = item.photoUrl,
                     contentDescription = item.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(84.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                    modifier = Modifier.fillMaxSize()
                 )
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        CategoryBadge(category = item.category)
-                        StatusBadge(isAvailable = item.isAvailable, label = item.statusLabel)
-                    }
+                StatusBadge(
+                    isAvailable = item.isAvailable,
+                    label = item.statusLabel,
+                    isPending = item.isPendingConfirmation,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                )
 
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp)
+                        .size(32.dp)
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Tutup",
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = item.title,
                         style = MaterialTheme.typography.titleMedium,
@@ -479,56 +505,33 @@ private fun MapItemPreviewCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Text(
+                        text = "${item.category} · ${item.areaLabel}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
+                if (distanceKm != null) {
+                    Spacer(Modifier.width(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.LocationOn,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(14.dp)
                         )
-                        Spacer(Modifier.width(3.dp))
+                        Spacer(Modifier.width(2.dp))
                         Text(
-                            text = item.areaLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = DistanceUtils.formatDistanceShort(distanceKm),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
-
-                    if (distanceKm != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.NearMe,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(3.dp))
-                            Text(
-                                text = DistanceUtils.formatDistance(distanceKm),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Tutup",
-                        modifier = Modifier.size(18.dp)
-                    )
                 }
             }
-
-            Spacer(Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -536,22 +539,20 @@ private fun MapItemPreviewCard(
             ) {
                 OutlinedButton(
                     onClick = onNavigateClick,
-                    modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.weight(1f).height(46.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Directions,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Icon(Icons.Default.Directions, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Rute")
                 }
 
                 Button(
                     onClick = onDetailClick,
-                    modifier = Modifier.weight(1.3f)
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.weight(1.3f).height(46.dp)
                 ) {
-                    Text("Lihat Detail")
+                    Text("Lihat Detail", fontWeight = FontWeight.SemiBold)
                 }
             }
         }

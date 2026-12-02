@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -38,7 +39,6 @@ import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -47,6 +47,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -63,6 +64,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,9 +107,6 @@ import com.example.berbagibarang.ui.components.StatusBadge
 import com.example.berbagibarang.ui.components.categoryIcon
 import com.example.berbagibarang.ui.components.formatFriendlyError
 import com.example.berbagibarang.ui.components.formatIsoDateIndonesian
-import com.example.berbagibarang.ui.theme.BrandPrimary
-import com.example.berbagibarang.ui.theme.BrandPrimaryDark
-import com.example.berbagibarang.ui.theme.BrandSecondary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -123,6 +122,7 @@ private val matchStrictnessOptions = listOf(
     MatchStrictness("Sangat Mirip", 0.78)
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VisualSearchScreen(
     onItemClick: (String) -> Unit = {}
@@ -133,7 +133,7 @@ fun VisualSearchScreen(
     val locationService = remember(context) { LocationService(context) }
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var userLocation by remember { mutableStateOf<UserCoordinates?>(null) }
+    var userLocation by remember { mutableStateOf<UserCoordinates?>(LocationService.cachedCoordinates) }
 
     // State Tab 1: Cari dengan Foto (disimpan dengan rememberSaveable agar aman saat balik dari kamera/galeri)
     var queryPhotoPath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -279,113 +279,63 @@ fun VisualSearchScreen(
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = 84.dp)
+            )
+        },
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
                 .padding(bottom = padding.calculateBottomPadding())
         ) {
-            // Modern Rounded Header + Segmented Pill Tabs
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 2.dp,
-                shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+            // Simple, clean editorial header — tanpa kotak ikon, tanpa subtitle, tanpa tombol refresh
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Text(
+                    text = "Cari Foto",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        Brush.linearGradient(listOf(BrandPrimaryDark, BrandPrimary))
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = "Cari Pintar",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = "Temukan barang serupa lewat foto atau wishlist",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        if (selectedTab == 1) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                IconButton(onClick = { loadWishlistsAndMatches() }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Muat ulang",
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Pill Tab Switcher
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(modifier = Modifier.padding(4.dp)) {
-                            SearchTabPill(
-                                label = "Cari Foto",
-                                icon = Icons.Default.ImageSearch,
-                                selected = selectedTab == 0,
-                                badgeCount = 0,
-                                onClick = { selectedTab = 0 },
-                                modifier = Modifier.weight(1f)
-                            )
-                            SearchTabPill(
-                                label = "Wishlist",
-                                icon = Icons.Default.Favorite,
-                                selected = selectedTab == 1,
-                                badgeCount = wishlistMatches.size,
-                                onClick = {
-                                    selectedTab = 1
-                                    loadWishlistsAndMatches()
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                    Row(modifier = Modifier.padding(4.dp)) {
+                        SearchTabPill(
+                            label = "Cari Foto",
+                            icon = Icons.Default.ImageSearch,
+                            selected = selectedTab == 0,
+                            badgeCount = 0,
+                            onClick = { selectedTab = 0 },
+                            modifier = Modifier.weight(1f)
+                        )
+                        SearchTabPill(
+                            label = "Wishlist",
+                            icon = Icons.Default.Favorite,
+                            selected = selectedTab == 1,
+                            badgeCount = wishlistMatches.size,
+                            onClick = {
+                                selectedTab = 1
+                                loadWishlistsAndMatches()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             when (selectedTab) {
                 0 -> VisualSearchTabContent(
@@ -488,11 +438,10 @@ private fun SearchTabPill(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(999.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(11.dp),
-        color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-        shadowElevation = if (selected) 2.dp else 0.dp
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
     ) {
         Row(
             modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
@@ -509,7 +458,7 @@ private fun SearchTabPill(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -517,8 +466,8 @@ private fun SearchTabPill(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -560,8 +509,8 @@ private fun VisualSearchTabContent(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 108.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Kartu Input Foto & Deskripsi
         item {
@@ -763,10 +712,10 @@ private fun VisualSearchTabContent(
             Button(
                 onClick = onRunSearch,
                 enabled = !isSearching && (queryPhotoModel != null || queryText.isNotBlank()),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(999.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(54.dp)
             ) {
                 if (isSearching) {
                     CircularProgressIndicator(
@@ -944,29 +893,8 @@ private fun SimilarItemCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SimilarityBadge(percent = item.similarityPercent)
-                    StatusBadge(isAvailable = item.isAvailable, label = item.statusLabel)
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CategoryBadge(category = item.category)
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = BrandSecondary
-                    ) {
-                        Text(
-                            text = "GRATIS",
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                        )
+                    if (!item.isAvailable) {
+                        StatusBadge(isAvailable = item.isAvailable, label = item.statusLabel)
                     }
                 }
             }
@@ -1050,6 +978,7 @@ private fun SimilarItemCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SmartWishlistTabContent(
     wishlists: List<Wishlist>,
@@ -1062,10 +991,15 @@ private fun SmartWishlistTabContent(
     onDeleteWishlistClick: (Wishlist) -> Unit,
     onItemClick: (String) -> Unit
 ) {
+    PullToRefreshBox(
+        isRefreshing = isLoading && wishlists.isNotEmpty(),
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize()
+    ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 108.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Card(
@@ -1194,6 +1128,7 @@ private fun SmartWishlistTabContent(
                 }
             }
         }
+    }
     }
 }
 

@@ -1,27 +1,34 @@
 package com.example.berbagibarang.ui
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.ImageSearch
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.ImageSearch
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -46,11 +53,11 @@ private const val ROUTE_CHAT_ROOM = "chat_room/{roomId}"
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
-    Tab("home", "Beranda", Icons.Default.Home),
-    Tab("map", "Peta", Icons.Default.Map),
-    Tab("donate", "Donasi", Icons.Default.AddCircle),
-    Tab("search", "Cari Foto", Icons.Default.ImageSearch),
-    Tab("profile", "Profil", Icons.Default.Person)
+    Tab("home", "Beranda", Icons.Outlined.Home),
+    Tab("map", "Peta", Icons.Outlined.Map),
+    Tab("donate", "Donasi", Icons.Outlined.AddCircleOutline),
+    Tab("search", "Cari Foto", Icons.Outlined.ImageSearch),
+    Tab("profile", "Profil", Icons.Outlined.Person)
 )
 
 @Composable
@@ -60,59 +67,29 @@ fun MainShell() {
     val current = backStack?.destination?.route
     val showBottomBar = tabs.any { it.route == current }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            if (showBottomBar) {
-                Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp
-                    ) {
-                        tabs.forEach { t ->
-                            val selected = current == t.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    nav.navigate(t.route) {
-                                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = { Icon(t.icon, contentDescription = t.label) },
-                                label = {
-                                    Text(
-                                        text = t.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            )
-                        }
-                    }
-                }
-            }
+    fun navigateToTab(route: String) {
+        nav.navigate(route) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
         }
-    ) { padding ->
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         NavHost(
             navController = nav,
             startDestination = "home",
-            modifier = Modifier.padding(bottom = padding.calculateBottomPadding())
+            modifier = Modifier.fillMaxSize()
         ) {
             composable("home") {
                 HomeScreen(
                     onItemClick = { itemId -> nav.navigate("item_detail/$itemId") },
-                    onChatClick = { nav.navigate(ROUTE_CHAT_LIST) }
+                    onChatClick = { nav.navigate(ROUTE_CHAT_LIST) },
+                    onOpenMap = { navigateToTab("map") }
                 )
             }
             composable("map") {
@@ -152,6 +129,54 @@ fun MainShell() {
                     roomId = roomId,
                     onBack = { nav.popBackStack() }
                 )
+            }
+        }
+
+        // Signature Floating White Pill Navigation Bar (Ronas IT Dribbble style)
+        if (showBottomBar) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 10.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .fillMaxWidth()
+                    .height(64.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabs.forEach { t ->
+                        val selected = current == t.route
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                                )
+                                .clickable { navigateToTab(t.route) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = t.icon,
+                                contentDescription = t.label,
+                                tint = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                modifier = Modifier.size(23.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }

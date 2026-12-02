@@ -16,32 +16,26 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.NearMe
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.VolunteerActivism
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,7 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -79,54 +73,84 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
+import com.example.berbagibarang.core.supabase
 import com.example.berbagibarang.data.ChatRepository
 import com.example.berbagibarang.data.Item
 import com.example.berbagibarang.data.ItemRepository
 import com.example.berbagibarang.services.DistanceUtils
 import com.example.berbagibarang.services.LocationService
 import com.example.berbagibarang.services.UserCoordinates
-import com.example.berbagibarang.ui.components.CategoryBadge
 import com.example.berbagibarang.ui.components.FriendlyErrorCard
 import com.example.berbagibarang.ui.components.ShimmerDonationCard
 import com.example.berbagibarang.ui.components.StatusBadge
-import com.example.berbagibarang.ui.components.categoryIcon
+import com.example.berbagibarang.ui.components.UnreadRed
 import com.example.berbagibarang.ui.components.formatFriendlyError
-import com.example.berbagibarang.ui.theme.BrandPrimary
-import com.example.berbagibarang.ui.theme.BrandPrimaryDark
-import com.example.berbagibarang.ui.theme.BrandSecondary
+import com.example.berbagibarang.ui.theme.BrandGreen
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-
-private enum class FeedSortMode { TERBARU, TERDEKAT }
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 private const val CATEGORY_ALL = "Semua"
+private const val CATEGORY_DONATED = "Sudah Didonasikan"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onItemClick: (String) -> Unit = {},
-    onChatClick: () -> Unit = {}
+    onChatClick: () -> Unit = {},
+    onOpenMap: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val locationService = remember(context) { LocationService(context) }
-    val currentUid = remember { ChatRepository.currentUserId() }
+
+    val user = supabase.auth.currentUserOrNull()
+    val currentUid = user?.id
+    val userMeta = user?.userMetadata
+    val userName = remember(user) {
+        userMeta?.get("full_name")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: userMeta?.get("name")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: user?.email?.substringBefore("@")
+            ?: "BerbagiBarang"
+    }
+    val userAvatar = remember(user) {
+        userMeta?.get("avatar_url")?.jsonPrimitive?.contentOrNull
+            ?: userMeta?.get("picture")?.jsonPrimitive?.contentOrNull
+    }
+    val userInitials = remember(userName) {
+        userName.split(" ").filter { it.isNotBlank() }.take(2)
+            .joinToString("") { it.first().uppercase() }.ifBlank { "BB" }
+    }
 
     var items by remember { mutableStateOf<List<Item>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var isRefreshing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    var selectedCategory by rememberSaveable { mutableStateOf(CATEGORY_ALL) }
+    var selectedPill by rememberSaveable { mutableStateOf(CATEGORY_ALL) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var sortMode by rememberSaveable { mutableStateOf(FeedSortMode.TERBARU) }
-    var onlyAvailable by rememberSaveable { mutableStateOf(false) }
 
-    var userLocation by remember { mutableStateOf<UserCoordinates?>(null) }
+    var userLocation by remember { mutableStateOf<UserCoordinates?>(LocationService.cachedCoordinates) }
+    var userAreaLabel by remember { mutableStateOf(LocationService.cachedAreaLabel) }
     var isFetchingLocation by remember { mutableStateOf(false) }
+    var unreadChatCount by remember { mutableIntStateOf(0) }
 
-    val filterCategories = remember { listOf(CATEGORY_ALL) + Item.CATEGORIES }
+    val filterPills = remember { listOf(CATEGORY_ALL) + Item.CATEGORIES + CATEGORY_DONATED }
+
+    fun loadUnreadCount() {
+        scope.launch {
+            unreadChatCount = ChatRepository.fetchTotalUnreadCount()
+        }
+    }
 
     fun loadItems(showRefreshing: Boolean = false) {
         scope.launch {
@@ -135,7 +159,7 @@ fun HomeScreen(
             try {
                 items = ItemRepository.fetchItems()
             } catch (e: Exception) {
-                errorMessage = formatFriendlyError(e, "Gagal memuat daftar barang donasi.")
+                errorMessage = formatFriendlyError(e, "Gagal memuat daftar barang.")
             } finally {
                 isLoading = false
                 isRefreshing = false
@@ -143,46 +167,48 @@ fun HomeScreen(
         }
     }
 
-    fun fetchUserLocation(switchToNearestOnSuccess: Boolean = false) {
+    fun fetchUserLocation(showFeedback: Boolean = false) {
         scope.launch {
             isFetchingLocation = true
             try {
+                if (!locationService.isLocationEnabled()) {
+                    if (showFeedback) {
+                        snackbarHostState.showSnackbar("GPS HP sedang mati. Nyalakan Lokasi untuk melihat jarak.")
+                    }
+                    return@launch
+                }
                 val coords = locationService.getCurrentCoordinates()
                 if (coords != null) {
                     userLocation = coords
-                    if (switchToNearestOnSuccess) {
-                        sortMode = FeedSortMode.TERDEKAT
-                    }
-                } else {
-                    snackbarHostState.showSnackbar("Lokasi GPS belum terbaca. Pastikan GPS aktif.")
+                    val resolved = locationService.resolveAreaLabel(coords)
+                    if (resolved.isNotBlank()) userAreaLabel = resolved
+                } else if (showFeedback) {
+                    snackbarHostState.showSnackbar("Lokasi GPS belum terbaca. Coba lagi sebentar.")
                 }
             } catch (e: Exception) {
-                snackbarHostState.showSnackbar(formatFriendlyError(e, "Gagal mengambil lokasi GPS."))
+                if (showFeedback) {
+                    snackbarHostState.showSnackbar(formatFriendlyError(e, "Gagal mengambil lokasi."))
+                }
             } finally {
                 isFetchingLocation = false
             }
         }
     }
 
-    var pendingSortNearest by remember { mutableStateOf(false) }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
         if (result.values.any { it }) {
-            fetchUserLocation(switchToNearestOnSuccess = pendingSortNearest)
+            fetchUserLocation(showFeedback = true)
         } else {
-            scope.launch {
-                snackbarHostState.showSnackbar("Izin lokasi ditolak. Jarak tidak dapat dihitung.")
-            }
+            scope.launch { snackbarHostState.showSnackbar("Izin lokasi ditolak.") }
         }
-        pendingSortNearest = false
     }
 
-    fun requestLocation(forNearestSort: Boolean = false) {
+    fun requestLocation() {
         if (locationService.hasLocationPermission()) {
-            fetchUserLocation(switchToNearestOnSuccess = forNearestSort)
+            fetchUserLocation(showFeedback = true)
         } else {
-            pendingSortNearest = forNearestSort
             locationPermissionLauncher.launch(
                 arrayOf(
                     Manifest.permission.ACCESS_FINE_LOCATION,
@@ -196,9 +222,10 @@ fun HomeScreen(
 
     LaunchedEffect(Unit) {
         loadItems()
+        loadUnreadCount()
         hasInitialLoad = true
         if (locationService.hasLocationPermission()) {
-            fetchUserLocation()
+            fetchUserLocation(showFeedback = false)
         }
     }
 
@@ -206,327 +233,274 @@ fun HomeScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && hasInitialLoad) {
                 loadItems(showRefreshing = false)
+                loadUnreadCount()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val displayedItems = remember(items, selectedCategory, searchQuery, sortMode, onlyAvailable, userLocation) {
+    // Live WebSocket untuk titik merah pesan baru
+    DisposableEffect(Unit) {
+        val channel = supabase.channel("home-unread-${System.currentTimeMillis()}")
+        val job = scope.launch {
+            runCatching {
+                channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+                    table = "chat_messages"
+                }.onEach {
+                    loadUnreadCount()
+                }.launchIn(this)
+                channel.subscribe()
+            }
+        }
+        onDispose {
+            job.cancel()
+            scope.launch {
+                runCatching {
+                    channel.unsubscribe()
+                    supabase.realtime.removeChannel(channel)
+                }
+            }
+        }
+    }
+
+    val isViewingDonated = selectedPill == CATEGORY_DONATED
+
+    val filteredWithDistance = remember(items, selectedPill, searchQuery, userLocation) {
         val query = searchQuery.trim().lowercase()
-        val filtered = items.filter { item ->
-            val matchCategory = selectedCategory == CATEGORY_ALL ||
-                item.category.equals(selectedCategory, ignoreCase = true)
-            val matchAvailability = !onlyAvailable || item.isAvailable
+        items.filter { item ->
+            val matchStatus = if (selectedPill == CATEGORY_DONATED) item.isDonated else !item.isDonated
+            val matchCategory = selectedPill == CATEGORY_ALL ||
+                selectedPill == CATEGORY_DONATED ||
+                item.category.equals(selectedPill, ignoreCase = true)
             val matchQuery = query.isBlank() ||
                 item.title.lowercase().contains(query) ||
                 (item.description?.lowercase()?.contains(query) == true) ||
                 (item.kelurahan?.lowercase()?.contains(query) == true) ||
-                (item.kecamatan?.lowercase()?.contains(query) == true)
-            matchCategory && matchAvailability && matchQuery
-        }
-
-        val withDistance = filtered.map { item ->
+                (item.kecamatan?.lowercase()?.contains(query) == true) ||
+                (item.claimedByName?.lowercase()?.contains(query) == true)
+            matchStatus && matchCategory && matchQuery
+        }.map { item ->
             val distKm = userLocation?.let { loc ->
                 DistanceUtils.calculateDistanceKm(loc.lat, loc.lng, item.latitude, item.longitude)
             }
             item to distKm
         }
+    }
 
-        if (sortMode == FeedSortMode.TERDEKAT && userLocation != null) {
-            withDistance.sortedBy { it.second ?: Double.MAX_VALUE }
+    val nearYouItems = remember(filteredWithDistance, userLocation) {
+        if (userLocation != null) {
+            filteredWithDistance.sortedBy { it.second ?: Double.MAX_VALUE }.take(6)
         } else {
-            withDistance
+            filteredWithDistance.take(6)
         }
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = 84.dp)
+            )
+        },
         containerColor = MaterialTheme.colorScheme.background
-    ) { padding ->
+    ) { _ ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = padding.calculateBottomPadding())
+                .statusBarsPadding()
         ) {
-            // Modern Brand Header + Search Bar
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 2.dp,
-                shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+            // Top Profile + Location + Chat Header (persis konsep Dribbble Ronas IT)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { requestLocation() }
+                        .padding(vertical = 2.dp)
                 ) {
-                    // Brand Row + Actions
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    if (!userAvatar.isNullOrBlank()) {
+                        AsyncImage(
+                            model = userAvatar,
+                            contentDescription = userName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface)
+                        )
+                    } else {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(42.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        Brush.linearGradient(listOf(BrandPrimaryDark, BrandPrimary))
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.VolunteerActivism,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                            Column {
+                            Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = "BerbagiBarang",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    text = userInitials,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onPrimary
                                 )
-                                Text(
-                                    text = if (userLocation != null) "Donasi gratis di sekitar Anda"
-                                    else "Temukan barang bermanfaat gratis",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            // Compact GPS Pill
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = if (userLocation != null) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                },
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable(enabled = !isFetchingLocation) { requestLocation() }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    if (isFetchingLocation) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(14.dp),
-                                            strokeWidth = 2.dp
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Default.MyLocation,
-                                            contentDescription = "Lokasi GPS",
-                                            tint = if (userLocation != null) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = if (userLocation != null) "GPS Aktif" else "GPS",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (userLocation != null) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
-                                    )
-                                }
-                            }
-
-                            // Tombol Daftar Obrolan (Pesan) yang jelas di header
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable(onClick = onChatClick)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Chat,
-                                        contentDescription = "Pesan",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = "Chat",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                                modifier = Modifier.size(36.dp)
-                            ) {
-                                IconButton(onClick = { loadItems(showRefreshing = true) }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Muat ulang",
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
                             }
                         }
                     }
 
-                    // Soft Pill Search Bar
-                    TextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = {
-                            Text(
-                                text = "Cari jaket, buku, kelurahan...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Hapus")
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    // Kategori dengan Ikon
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        filterCategories.forEach { category ->
-                            val selected = selectedCategory == category
-                            FilterChip(
-                                selected = selected,
-                                onClick = { selectedCategory = category },
-                                label = { Text(category) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = categoryIcon(category),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = Color.White,
-                                    selectedLeadingIconColor = Color.White,
-                                    containerColor = MaterialTheme.colorScheme.surface
+                    Column {
+                        Text(
+                            text = userName,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (isFetchingLocation) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(11.dp),
+                                    strokeWidth = 1.5.dp
                                 )
+                            }
+                            Text(
+                                text = when {
+                                    !userAreaLabel.isNullOrBlank() -> userAreaLabel!!
+                                    userLocation != null -> "Lokasi GPS aktif"
+                                    else -> "Ketuk untuk aktifkan lokasi"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Outlined Chat Icon dengan Badge Merah jika ada pesan belum dibaca
+                Box(contentAlignment = Alignment.Center) {
+                    IconButton(onClick = onChatClick) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Chat,
+                            contentDescription = "Daftar Obrolan",
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    if (unreadChatCount > 0) {
+                        Surface(
+                            shape = CircleShape,
+                            color = UnreadRed,
+                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.background),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 6.dp, end = 6.dp)
+                        ) {
+                            Text(
+                                text = if (unreadChatCount > 9) "9+" else unreadChatCount.toString(),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                             )
                         }
                     }
                 }
             }
 
-            // Bar Urutan & Status
+            // Pure White Pill Search Bar di atas #EFEFEF ground
+            TextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = {
+                    Text(
+                        text = "Cari barang...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Hapus",
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(999.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            // Horizontal Category Pills (#000000 active, #FFFFFF inactive)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChip(
-                    selected = sortMode == FeedSortMode.TERBARU,
-                    onClick = { sortMode = FeedSortMode.TERBARU },
-                    label = { Text("Terbaru") },
-                    shape = RoundedCornerShape(999.dp)
-                )
-                FilterChip(
-                    selected = sortMode == FeedSortMode.TERDEKAT,
-                    onClick = {
-                        if (userLocation != null) {
-                            sortMode = FeedSortMode.TERDEKAT
-                        } else {
-                            requestLocation(forNearestSort = true)
-                        }
-                    },
-                    label = { Text("Terdekat") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.NearMe,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
+                filterPills.forEach { pill ->
+                    val selected = selectedPill == pill
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { selectedPill = pill }
+                    ) {
+                        Text(
+                            text = pill,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
                         )
-                    },
-                    shape = RoundedCornerShape(999.dp)
-                )
-                FilterChip(
-                    selected = onlyAvailable,
-                    onClick = { onlyAvailable = !onlyAvailable },
-                    label = { Text("Hanya Tersedia") },
-                    leadingIcon = if (onlyAvailable) {
-                        {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    } else null,
-                    shape = RoundedCornerShape(999.dp)
-                )
+                    }
+                }
             }
 
-            // Daftar Barang
+            Spacer(Modifier.height(8.dp))
+
+            // Feed Utama dengan Pull-to-Refresh
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = {
                     loadItems(showRefreshing = true)
+                    loadUnreadCount()
                     if (locationService.hasLocationPermission()) {
-                        fetchUserLocation()
+                        fetchUserLocation(showFeedback = false)
                     }
                 },
                 modifier = Modifier.fillMaxSize()
@@ -534,8 +508,13 @@ fun HomeScreen(
                 when {
                     isLoading && items.isEmpty() -> {
                         LazyColumn(
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            contentPadding = PaddingValues(
+                                start = 20.dp,
+                                end = 20.dp,
+                                top = 12.dp,
+                                bottom = 104.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             items(3) { ShimmerDonationCard() }
@@ -546,7 +525,8 @@ fun HomeScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(20.dp),
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 20.dp, vertical = 32.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             FriendlyErrorCard(
@@ -557,68 +537,40 @@ fun HomeScreen(
                         }
                     }
 
-                    displayedItems.isEmpty() -> {
+                    filteredWithDistance.isEmpty() -> {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(24.dp),
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 28.dp, vertical = 48.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Card(
-                                shape = RoundedCornerShape(20.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        modifier = Modifier.size(56.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Default.Inventory2,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(28.dp)
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = if (items.isEmpty()) "Belum ada barang donasi"
-                                        else "Barang tidak ditemukan",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Text(
-                                        text = if (items.isEmpty()) {
-                                            "Jadilah yang pertama berbagi barang layak pakai di sekitarmu lewat tab Donasi!"
-                                        } else {
-                                            "Coba ubah kata kunci pencarian atau pilih kategori lain."
+                                Text(
+                                    text = if (isViewingDonated) "Belum ada barang selesai didonasikan"
+                                    else "Belum ada barang ditemukan",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "Tarik layar ke bawah untuk memuat ulang atau pilih kategori lain.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                                if (selectedPill != CATEGORY_ALL || searchQuery.isNotBlank()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    OutlinedButton(
+                                        onClick = {
+                                            selectedPill = CATEGORY_ALL
+                                            searchQuery = ""
                                         },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    if (selectedCategory != CATEGORY_ALL || searchQuery.isNotBlank() || onlyAvailable) {
-                                        Spacer(Modifier.height(4.dp))
-                                        OutlinedButton(
-                                            onClick = {
-                                                selectedCategory = CATEGORY_ALL
-                                                searchQuery = ""
-                                                onlyAvailable = false
-                                            },
-                                            shape = RoundedCornerShape(12.dp)
-                                        ) {
-                                            Text("Reset Filter")
-                                        }
+                                        shape = RoundedCornerShape(999.dp)
+                                    ) {
+                                        Text("Reset Filter")
                                     }
                                 }
                             }
@@ -627,24 +579,73 @@ fun HomeScreen(
 
                     else -> {
                         LazyColumn(
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            contentPadding = PaddingValues(top = 12.dp, bottom = 108.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
+                            // Section 1: "Di sekitarmu" (Horizontal Carousel + shortcut Peta, persis Dribbble)
+                            if (!isViewingDonated && searchQuery.isBlank() && nearYouItems.isNotEmpty()) {
+                                item {
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 20.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Di sekitarmu",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                color = MaterialTheme.colorScheme.onBackground
+                                            )
+                                            IconButton(
+                                                onClick = onOpenMap,
+                                                modifier = Modifier.size(36.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Map,
+                                                    contentDescription = "Buka Peta",
+                                                    tint = MaterialTheme.colorScheme.onBackground,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
+                                        }
+
+                                        LazyRow(
+                                            contentPadding = PaddingValues(horizontal = 20.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                        ) {
+                                            items(nearYouItems, key = { "near_${it.first.id}" }) { (item, distKm) ->
+                                                NearYouCarouselCard(
+                                                    item = item,
+                                                    distanceKm = distKm,
+                                                    isOwnItem = item.donorId == currentUid,
+                                                    onClick = { onItemClick(item.id) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Section 2 Header: "Rekomendasi untukmu" atau "Sudah Didonasikan"
                             item {
                                 Text(
-                                    text = "Menampilkan ${displayedItems.size} barang donasi",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                    text = if (isViewingDonated) "Sudah Didonasikan" else "Rekomendasi untukmu",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.padding(horizontal = 20.dp)
                                 )
                             }
-                            items(displayedItems, key = { it.first.id }) { (item, distanceKm) ->
-                                DonationItemCard(
+
+                            items(filteredWithDistance, key = { it.first.id }) { (item, distKm) ->
+                                FeaturedDonationItem(
                                     item = item,
-                                    distanceKm = distanceKm,
+                                    distanceKm = distKm,
                                     isOwnItem = item.donorId == currentUid,
-                                    onClick = { onItemClick(item.id) }
+                                    onClick = { onItemClick(item.id) },
+                                    modifier = Modifier.padding(horizontal = 20.dp)
                                 )
                             }
                         }
@@ -656,173 +657,189 @@ fun HomeScreen(
 }
 
 @Composable
-private fun DonationItemCard(
+private fun NearYouCarouselCard(
     item: Item,
     distanceKm: Double?,
-    isOwnItem: Boolean = false,
+    isOwnItem: Boolean,
     onClick: () -> Unit
 ) {
-    Card(
+    Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .alpha(if (item.isAvailable) 1f else 0.8f),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            .width(236.dp)
+            .clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column {
-            Box(
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(148.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.surface)
+        ) {
+            AsyncImage(
+                model = item.photoUrl,
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            // Single green/amber pill top-left persis "Free delivery" di Dribbble
+            StatusBadge(
+                isAvailable = item.isAvailable,
+                label = when {
+                    isOwnItem && item.isAvailable -> "Milik Anda"
+                    item.isPendingConfirmation -> "Menunggu"
+                    else -> "Gratis"
+                },
+                isPending = item.isPendingConfirmation,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(196.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                AsyncImage(
-                    model = item.photoUrl,
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
 
-                // Subtle bottom scrim agar pill bawah tetap kontras
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(72.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))
-                            )
+                if (distanceKm != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.LocationOn,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(13.dp)
                         )
-                )
-
-                // Top badges
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CategoryBadge(category = item.category)
-                    StatusBadge(isAvailable = item.isAvailable, label = item.statusLabel)
-                }
-
-                // Bottom overlay: GRATIS pill + Distance pill
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = BrandSecondary
-                        ) {
-                            Text(
-                                text = "GRATIS",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                        if (isOwnItem) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.primary
-                            ) {
-                                Text(
-                                    text = "Barang Anda",
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    if (distanceKm != null) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.Black.copy(alpha = 0.65f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.NearMe,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = DistanceUtils.formatDistance(distanceKm),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White
-                                )
-                            }
-                        }
+                        Text(
+                            text = DistanceUtils.formatDistanceShort(distanceKm),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
                     }
                 }
             }
 
-            Column(
+            Text(
+                text = "${item.category} · ${item.areaLabel}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeaturedDonationItem(
+    item: Item,
+    distanceKm: Double?,
+    isOwnItem: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .alpha(if (item.isDonated) 0.82f else 1f),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(198.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surface)
+        ) {
+            AsyncImage(
+                model = item.photoUrl,
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            StatusBadge(
+                isAvailable = item.isAvailable,
+                label = when {
+                    item.isDonated -> "Sudah Didonasikan"
+                    item.isPendingConfirmation -> "Menunggu Konfirmasi"
+                    isOwnItem -> "Milik Anda"
+                    else -> "Tersedia"
+                },
+                isPending = item.isPendingConfirmation,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(15.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .align(Alignment.TopStart)
+                    .padding(12.dp)
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = item.title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
 
-                if (!item.description.isNullOrBlank()) {
-                    Text(
-                        text = item.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (distanceKm != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.LocationOn,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = DistanceUtils.formatDistanceShort(distanceKm),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
                 }
+            }
 
-                Spacer(Modifier.height(2.dp))
+            Text(
+                text = "${item.category} · ${item.areaLabel}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.LocationOn,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = item.areaLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            val claimer = item.claimedByName?.takeIf { it.isNotBlank() }
+            if (claimer != null && (item.isDonated || item.isPendingConfirmation)) {
+                Text(
+                    text = if (item.isDonated) "Diterima oleh $claimer" else "Diajukan oleh $claimer",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (item.isDonated) BrandGreen else Color(0xFFB45309)
+                )
             }
         }
     }

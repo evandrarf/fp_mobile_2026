@@ -3,13 +3,21 @@ package com.example.berbagibarang.data
 import com.example.berbagibarang.core.supabase
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 object ChatRepository {
     private const val TABLE_ROOMS = "chat_rooms"
     private const val TABLE_MESSAGES = "chat_messages"
+
+    @Serializable
+    private data class UnreadMsgRow(
+        @SerialName("room_id") val roomId: String
+    )
 
     fun currentUserId(): String? = supabase.auth.currentUserOrNull()?.id
 
@@ -22,9 +30,7 @@ object ChatRepository {
             ?: "Pengguna"
     }
 
-    /**
-     * Membuka ruang chat yang sudah ada untuk (barang, pengguna), atau membuat ruang chat baru.
-     */
+    /** Membuka ruang chat yang sudah ada untuk (barang, pengguna), atau membuat ruang chat baru. */
     suspend fun getOrCreateRoom(item: Item): ChatRoom {
         val user = supabase.auth.currentUserOrNull()
             ?: throw IllegalStateException("Silakan masuk ke akun Anda terlebih dahulu.")
@@ -52,7 +58,7 @@ object ChatRepository {
                     itemTitle = item.title,
                     itemPhotoUrl = item.photoUrl,
                     donorId = item.donorId,
-                    donorName = if (item.donorId == user.id) myName else "Donatur",
+                    donorName = "Donatur",
                     requesterId = user.id,
                     requesterName = myName
                 )
@@ -116,5 +122,60 @@ object ChatRepository {
                 select()
             }
             .decodeSingle<ChatMessage>()
+    }
+
+    /** Menandai semua pesan masuk dari lawan bicara di room ini sebagai sudah dibaca. */
+    suspend fun markRoomMessagesAsRead(roomId: String) {
+        val uid = currentUserId() ?: return
+        runCatching {
+            supabase.from(TABLE_MESSAGES).update({
+                set("is_read", true)
+            }) {
+                filter {
+                    eq("room_id", roomId)
+                    neq("sender_id", uid)
+                    eq("is_read", false)
+                }
+            }
+        }
+    }
+
+    /** Mengambil jumlah pesan belum dibaca per roomId untuk pengguna aktif. */
+    suspend fun fetchUnreadCountsByRoom(): Map<String, Int> {
+        val uid = currentUserId() ?: return emptyMap()
+        return runCatching {
+            val rows = supabase.from(TABLE_MESSAGES)
+                .select(Columns.list("room_id")) {
+                    filter {
+                        neq("sender_id", uid)
+                        eq("is_read", false)
+                    }
+                }
+                .decodeList<UnreadMsgRow>()
+            rows.groupingBy { it.roomId }.eachCount()
+        }.getOrDefault(emptyMap())
+    }
+
+    /** Total seluruh pesan belum dibaca di semua ruang obrolan pengguna aktif. */
+    suspend fun fetchTotalUnreadCount(): Int {
+        return fetchUnreadCountsByRoom().values.sum()
+    }
+
+    /** Menghapus satu ruang obrolan beserta seluruh pesannya. */
+    suspend fun deleteRoom(roomId: String) {
+        supabase.from(TABLE_ROOMS).delete {
+            filter {
+                eq("id", roomId)
+            }
+        }
+    }
+
+    /** Menghapus satu pesan milik sendiri di dalam ruang obrolan. */
+    suspend fun deleteMessage(messageId: String) {
+        supabase.from(TABLE_MESSAGES).delete {
+            filter {
+                eq("id", messageId)
+            }
+        }
     }
 }

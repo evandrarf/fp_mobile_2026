@@ -1,7 +1,9 @@
 package com.example.berbagibarang.ui.chat
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +18,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,7 +28,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -39,6 +44,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -72,6 +78,7 @@ import com.example.berbagibarang.ui.components.formatIsoDateIndonesian
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.decodeOldRecord
 import io.github.jan.supabase.realtime.decodeRecord
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
@@ -105,6 +112,9 @@ fun ChatRoomScreen(
     var draftText by remember { mutableStateOf("") }
     var isSending by remember { mutableStateOf(false) }
 
+    var showDeleteRoomDialog by remember { mutableStateOf(false) }
+    var messageToDelete by remember { mutableStateOf<ChatMessage?>(null) }
+
     val channel = remember(roomId) {
         supabase.channel("chat-room-$roomId-${System.currentTimeMillis()}")
     }
@@ -116,6 +126,9 @@ fun ChatRoomScreen(
         if (messages.none { it.id == incoming.id }) {
             messages = messages + incoming
         }
+        if (incoming.senderId != currentUid) {
+            scope.launch { ChatRepository.markRoomMessagesAsRead(roomId) }
+        }
     }
 
     fun loadInitial() {
@@ -125,6 +138,7 @@ fun ChatRoomScreen(
             try {
                 room = ChatRepository.fetchRoomById(roomId)
                 messages = ChatRepository.fetchMessages(roomId)
+                ChatRepository.markRoomMessagesAsRead(roomId)
             } catch (e: Exception) {
                 errorMessage = formatFriendlyError(e, "Gagal memuat percakapan.")
             } finally {
@@ -154,15 +168,28 @@ fun ChatRoomScreen(
         loadInitial()
     }
 
-    // Subscribe ke Supabase Realtime WebSocket untuk pesan baru
+    // Subscribe ke Supabase Realtime WebSocket untuk INSERT dan DELETE pesan
     DisposableEffect(channel) {
         val job = scope.launch {
             runCatching {
-                channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+                channel.postgresChangeFlow<PostgresAction>(schema = "public") {
                     table = "chat_messages"
                 }.onEach { action ->
-                    runCatching { action.decodeRecord<ChatMessage>() }
-                        .onSuccess { msg -> appendMessageUnique(msg) }
+                    when (action) {
+                        is PostgresAction.Insert -> {
+                            runCatching { action.decodeRecord<ChatMessage>() }
+                                .onSuccess { msg -> appendMessageUnique(msg) }
+                        }
+                        is PostgresAction.Delete -> {
+                            runCatching { action.decodeOldRecord<ChatMessage>() }
+                                .onSuccess { oldMsg ->
+                                    if (oldMsg.roomId == roomId) {
+                                        messages = messages.filterNot { it.id == oldMsg.id }
+                                    }
+                                }
+                        }
+                        else -> Unit
+                    }
                 }.launchIn(this)
                 channel.subscribe()
             }
@@ -187,12 +214,12 @@ fun ChatRoomScreen(
                 .onSuccess { latest ->
                     if (latest.size != messages.size || latest.lastOrNull()?.id != messages.lastOrNull()?.id) {
                         messages = latest
+                        ChatRepository.markRoomMessagesAsRead(roomId)
                     }
                 }
         }
     }
 
-    // Auto-scroll ke pesan terbaru
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
@@ -263,6 +290,15 @@ fun ChatRoomScreen(
                         }
                     }
                 },
+                actions = {
+                    IconButton(onClick = { showDeleteRoomDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Hapus obrolan",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
                 )
@@ -306,7 +342,7 @@ fun ChatRoomScreen(
                         TextField(
                             value = draftText,
                             onValueChange = { draftText = it },
-                            placeholder = { Text("Tulis pesan...") },
+                            placeholder = { Text("Tulis pesan... (tekan lama pesan untuk hapus)") },
                             maxLines = 4,
                             shape = RoundedCornerShape(22.dp),
                             colors = TextFieldDefaults.colors(
@@ -418,18 +454,93 @@ fun ChatRoomScreen(
                 ) {
                     items(messages, key = { it.id }) { msg ->
                         val isMe = msg.senderId == currentUid
-                        ChatBubble(message = msg, isMe = isMe)
+                        ChatBubble(
+                            message = msg,
+                            isMe = isMe,
+                            onLongClick = {
+                                if (isMe) messageToDelete = msg
+                            }
+                        )
                     }
                 }
             }
         }
     }
+
+    if (showDeleteRoomDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteRoomDialog = false },
+            title = { Text("Hapus Obrolan Ini?") },
+            text = { Text("Seluruh riwayat pesan di obrolan ini akan dihapus permanen.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteRoomDialog = false
+                        scope.launch {
+                            try {
+                                ChatRepository.deleteRoom(roomId)
+                                onBack()
+                            } catch (e: Exception) {
+                                snackbarHostState.showSnackbar(
+                                    formatFriendlyError(e, "Gagal menghapus obrolan.")
+                                )
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Hapus")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteRoomDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    messageToDelete?.let { targetMsg ->
+        AlertDialog(
+            onDismissRequest = { messageToDelete = null },
+            title = { Text("Hapus Pesan?") },
+            text = { Text("\"${targetMsg.content}\"") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val id = targetMsg.id
+                        messageToDelete = null
+                        scope.launch {
+                            try {
+                                ChatRepository.deleteMessage(id)
+                                messages = messages.filterNot { it.id == id }
+                            } catch (e: Exception) {
+                                snackbarHostState.showSnackbar(
+                                    formatFriendlyError(e, "Gagal menghapus pesan.")
+                                )
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Hapus")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { messageToDelete = null }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatBubble(
     message: ChatMessage,
-    isMe: Boolean
+    isMe: Boolean,
+    onLongClick: () -> Unit
 ) {
     val timeText = formatIsoDateIndonesian(message.createdAt)?.substringAfter(", ")
     Column(
@@ -445,17 +556,25 @@ private fun ChatBubble(
             )
         }
 
+        val bubbleShape = RoundedCornerShape(
+            topStart = 18.dp,
+            topEnd = 18.dp,
+            bottomStart = if (isMe) 18.dp else 4.dp,
+            bottomEnd = if (isMe) 4.dp else 18.dp
+        )
+
         Surface(
-            shape = RoundedCornerShape(
-                topStart = 18.dp,
-                topEnd = 18.dp,
-                bottomStart = if (isMe) 18.dp else 4.dp,
-                bottomEnd = if (isMe) 4.dp else 18.dp
-            ),
+            shape = bubbleShape,
             color = if (isMe) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
             border = if (isMe) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             shadowElevation = 1.dp,
-            modifier = Modifier.widthIn(max = 290.dp)
+            modifier = Modifier
+                .widthIn(max = 290.dp)
+                .clip(bubbleShape)
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = onLongClick
+                )
         ) {
             Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
                 Text(

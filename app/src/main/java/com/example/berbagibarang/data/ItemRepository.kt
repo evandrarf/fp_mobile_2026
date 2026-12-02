@@ -2,8 +2,12 @@ package com.example.berbagibarang.data
 
 import com.example.berbagibarang.core.supabase
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.postgrest.rpc
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 object ItemRepository {
     private const val TABLE_ITEMS = "items"
@@ -21,12 +25,20 @@ object ItemRepository {
         "donor_id",
         "donor_whatsapp",
         "status",
-        "created_at"
+        "created_at",
+        "claimed_by",
+        "claimed_by_name",
+        "recipient_confirmed",
+        "donor_confirmed",
+        "donated_at"
     )
 
-    /**
-     * Mengambil seluruh barang donasi diurutkan dari yang terbaru.
-     */
+    @Serializable
+    private data class ItemIdParam(
+        @SerialName("p_item_id") val itemId: String
+    )
+
+    /** Mengambil seluruh barang donasi diurutkan dari yang terbaru. */
     suspend fun fetchItems(): List<Item> {
         return supabase.from(TABLE_ITEMS)
             .select(ITEM_COLUMNS) {
@@ -35,9 +47,7 @@ object ItemRepository {
             .decodeList<Item>()
     }
 
-    /**
-     * Mengambil detail satu barang berdasarkan ID.
-     */
+    /** Mengambil detail satu barang berdasarkan ID. */
     suspend fun fetchItemById(itemId: String): Item? {
         return supabase.from(TABLE_ITEMS)
             .select(ITEM_COLUMNS) {
@@ -48,36 +58,27 @@ object ItemRepository {
             .decodeSingleOrNull<Item>()
     }
 
-    /**
-     * Mengubah status barang dari Tersedia menjadi Sudah Didonasikan.
-     */
-    suspend fun markItemAsDonated(itemId: String): Item {
-        val updated = try {
-            updateStatus(itemId, Item.STATUS_SUDAH_DIDONASIKAN)
-        } catch (e: Exception) {
-            val msg = e.message.orEmpty()
-            if (msg.contains("check", ignoreCase = true) || msg.contains("23514")) {
-                updateStatus(itemId, Item.STATUS_DIDONASIKAN)
-            } else {
-                throw e
-            }
-        }
-        return updated
-            ?: throw IllegalStateException(
-                "Status barang tidak dapat diperbarui. Pastikan akun Anda memiliki izin ubah status (kebijakan RLS Supabase)."
-            )
+    /** Tahap 1 Klaim 2 Sisi: Penerima mengajukan & mengonfirmasi klaim (tidak boleh self-claim). */
+    suspend fun requestClaimItem(itemId: String): Item {
+        return supabase.postgrest.rpc(
+            function = "request_claim_item",
+            parameters = ItemIdParam(itemId)
+        ).decodeSingle<Item>()
     }
 
-    private suspend fun updateStatus(itemId: String, newStatus: String): Item? {
-        return supabase.from(TABLE_ITEMS)
-            .update({
-                set("status", newStatus)
-            }) {
-                filter {
-                    eq("id", itemId)
-                }
-                select(ITEM_COLUMNS)
-            }
-            .decodeSingleOrNull<Item>()
+    /** Tahap 2 Klaim 2 Sisi: Pendonasi mengonfirmasi serah terima barang ke penerima. */
+    suspend fun confirmHandoverByDonor(itemId: String): Item {
+        return supabase.postgrest.rpc(
+            function = "confirm_handover_donor",
+            parameters = ItemIdParam(itemId)
+        ).decodeSingle<Item>()
+    }
+
+    /** Membatalkan / menolak pengajuan klaim yang masih menunggu konfirmasi. */
+    suspend fun cancelClaimItem(itemId: String): Item {
+        return supabase.postgrest.rpc(
+            function = "cancel_claim_item",
+            parameters = ItemIdParam(itemId)
+        ).decodeSingle<Item>()
     }
 }

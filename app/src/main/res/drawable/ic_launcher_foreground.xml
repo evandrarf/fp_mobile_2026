@@ -5,42 +5,31 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Semua elemen ditempatkan rapi di dalam safe-zone (34..74) agar punya ruang napas proporsional -->
     <group
         android:pivotX="54"
         android:pivotY="54"
-        android:scaleX="0.68"
-        android:scaleY="0.68"
+        android:scaleX="0.62"
+        android:scaleY="0.62"
         android:translateY="2">
 
-        <!-- Soft shadow bawah kotak -->
-        <path
-            android:fillColor="#26042F2E"
-            android:pathData="M34,54 L74,54 C76.2,54 78,55.8 78,58 L78,73 C78,76.3 75.3,79 72,79 L36,79 C32.7,79 30,76.3 30,73 L30,58 C30,55.8 31.8,54 34,54 Z" />
-
-        <!-- Badan kotak donasi putih -->
+        <!-- Badan kotak donasi putih bersih -->
         <path
             android:fillColor="#FFFFFF"
             android:pathData="M34,50 L74,50 C75.7,50 77,51.3 77,53 L77,70 C77,73.3 74.3,76 71,76 L37,76 C33.7,76 31,73.3 31,70 L31,53 C31,51.3 32.3,50 34,50 Z" />
 
         <!-- Tutup kotak -->
         <path
-            android:fillColor="#E6FFFA"
+            android:fillColor="#FFFFFF"
             android:pathData="M30,43.5 L78,43.5 C79.7,43.5 81,44.8 81,46.5 L81,49.5 C81,51.2 79.7,52.5 78,52.5 L30,52.5 C28.3,52.5 27,51.2 27,49.5 L27,46.5 C27,44.8 28.3,43.5 30,43.5 Z" />
 
-        <!-- Pita vertikal emerald -->
+        <!-- Pita vertikal hijau brand -->
         <path
-            android:fillColor="#0D9488"
+            android:fillColor="#24A841"
             android:pathData="M51,43.5 L57,43.5 L57,76 L51,76 Z" />
 
-        <!-- Hati coral melayang rapi di atas kotak -->
+        <!-- Hati putih bersih di atas kotak -->
         <path
-            android:fillColor="#FF7A2F"
-            android:pathData="M54,40 C54,40 43.2,33.6 43.2,26.8 C43.2,23.3 45.9,20.7 49.1,20.7 C51.3,20.7 53.0,21.9 54,23.5 C55.0,21.9 56.7,20.7 58.9,20.7 C62.1,20.7 64.8,23.3 64.8,26.8 C64.8,33.6 54,40 54,40 Z" />
-
-        <!-- Kilau halus pada hati -->
-        <path
-            android:fillColor="#55FFFFFF"
-            android:pathData="M48.2,23.8 C46.9,24.2 46.0,25.5 46.2,26.9 C46.3,27.4 46.8,27.8 47.3,27.6 C47.8,27.5 48.1,27.0 48.0,26.5 C47.9,25.9 48.3,25.4 48.8,25.2 C49.3,25.0 49.6,24.5 49.4,24.0 C49.2,23.6 48.7,23.6 48.2,23.8 Z" />
+            android:fillColor="#FFFFFF"
+            android:pathData="M54,39.5 C54,39.5 43.5,33.3 43.5,26.8 C43.5,23.4 46.1,20.9 49.2,20.9 C51.3,20.9 53.0,22.0 54,23.6 C55.0,22.0 56.7,20.9 58.8,20.9 C61.9,20.9 64.5,23.4 64.5,26.8 C64.5,33.3 54,39.5 54,39.5 Z" />
     </group>
 </vector>
