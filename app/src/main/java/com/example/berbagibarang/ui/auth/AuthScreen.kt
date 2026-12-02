@@ -239,7 +239,7 @@ fun AuthScreen() {
                     onValueChange = { name = it },
                     label = { Text("Nama lengkap") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -251,7 +251,7 @@ fun AuthScreen() {
                 label = { Text("Email") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = fieldColors,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -270,7 +270,7 @@ fun AuthScreen() {
                 },
                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = fieldColors,
                 modifier = Modifier.fillMaxWidth()
             )

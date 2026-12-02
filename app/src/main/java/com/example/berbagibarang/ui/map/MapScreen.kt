@@ -266,6 +266,7 @@ fun MapScreen(
                                 selectedItemId = null
                             },
                             label = { Text(category) },
+                            shape = RoundedCornerShape(999.dp),
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                                 labelColor = MaterialTheme.colorScheme.onSurface,
@@ -281,6 +282,7 @@ fun MapScreen(
                             selectedItemId = null
                         },
                         label = { Text("Tersedia") },
+                        shape = RoundedCornerShape(999.dp),
                         leadingIcon = if (onlyAvailable) {
                             {
                                 Icon(
@@ -449,7 +451,7 @@ private fun MapItemPreviewCard(
     onDetailClick: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 8.dp,
         modifier = Modifier.fillMaxWidth()
@@ -462,7 +464,7 @@ private fun MapItemPreviewCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(150.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.background)
             ) {
                 AsyncImage(

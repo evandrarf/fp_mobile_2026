@@ -317,7 +317,7 @@ private struct NearbyItemCard: View {
                             AppColors.surface
                         }
                     }
-                    .frame(width: 214, height: 152)
+                    .frame(width: 216, height: 152)
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
 
                     StatusBadgeView(
@@ -350,7 +350,7 @@ private struct NearbyItemCard: View {
                     .foregroundStyle(AppColors.mutedInk)
                     .lineLimit(1)
             }
-            .frame(width: 214)
+            .frame(width: 216)
         }
         .buttonStyle(.plain)
     }
@@ -365,17 +365,7 @@ private struct RecommendedItemCard: View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 8) {
                 ZStack(alignment: .topLeading) {
-                    AsyncImage(url: URL(string: item.photoUrl)) { phase in
-                        switch phase {
-                        case .success(let img):
-                            img.resizable().scaledToFill()
-                        default:
-                            AppColors.surface
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 196)
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    RemoteCoverImage(url: item.photoUrl, height: 196, cornerRadius: 22)
 
                     StatusBadgeView(
                         isAvailable: item.isAvailable,

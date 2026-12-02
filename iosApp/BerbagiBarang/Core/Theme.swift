@@ -56,6 +56,47 @@ enum AppFont {
 
 // MARK: - Reusable UI Components
 
+/// Full-width cover image that never overflows parent layout bounds even for ultra-wide photos.
+struct RemoteCoverImage: View {
+    let url: String
+    let height: CGFloat
+    var cornerRadius: CGFloat = 20
+
+    var body: some View {
+        AppColors.surface
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .overlay {
+                AsyncImage(url: URL(string: url)) { phase in
+                    if case .success(let img) = phase {
+                        img.resizable().scaledToFill()
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
+struct LocalCoverImage: View {
+    let image: UIImage
+    let height: CGFloat
+    var cornerRadius: CGFloat = 20
+
+    var body: some View {
+        AppColors.surface
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .overlay {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            }
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
 struct StatusBadgeView: View {
     let isAvailable: Bool
     let isPending: Bool

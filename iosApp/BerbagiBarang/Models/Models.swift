@@ -290,12 +290,14 @@ struct NewChatMessage: Encodable, Sendable {
     let senderId: String
     let senderName: String?
     let content: String
+    let imageUrl: String?
 
     enum CodingKeys: String, CodingKey {
         case content
         case roomId = "room_id"
         case senderId = "sender_id"
         case senderName = "sender_name"
+        case imageUrl = "image_url"
     }
 }
 
@@ -305,6 +307,7 @@ struct ChatMessage: Codable, Identifiable, Hashable, Sendable {
     let senderId: String
     let senderName: String?
     let content: String
+    let imageUrl: String?
     let isRead: Bool
     let createdAt: String?
 
@@ -313,6 +316,7 @@ struct ChatMessage: Codable, Identifiable, Hashable, Sendable {
         case roomId = "room_id"
         case senderId = "sender_id"
         case senderName = "sender_name"
+        case imageUrl = "image_url"
         case isRead = "is_read"
         case createdAt = "created_at"
     }
@@ -324,6 +328,7 @@ struct ChatMessage: Codable, Identifiable, Hashable, Sendable {
         senderId = try c.decode(String.self, forKey: .senderId)
         senderName = try c.decodeIfPresent(String.self, forKey: .senderName)
         content = try c.decode(String.self, forKey: .content)
+        imageUrl = try c.decodeIfPresent(String.self, forKey: .imageUrl)
         isRead = try c.decodeIfPresent(Bool.self, forKey: .isRead) ?? false
         createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt)
     }

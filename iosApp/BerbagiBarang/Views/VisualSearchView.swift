@@ -141,12 +141,7 @@ struct VisualSearchView: View {
                 VStack(spacing: 12) {
                     if let queryImage {
                         ZStack(alignment: .topTrailing) {
-                            Image(uiImage: queryImage)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 190)
-                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            LocalCoverImage(image: queryImage, height: 190, cornerRadius: 18)
 
                             Button {
                                 self.queryImage = nil
@@ -172,8 +167,8 @@ struct VisualSearchView: View {
                             .foregroundStyle(AppColors.ink)
                             .frame(maxWidth: .infinity)
                             .frame(height: 44)
-                            .background(AppColors.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppColors.outline, lineWidth: 1))
+                            .background(AppColors.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppColors.outline, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
 
@@ -186,8 +181,8 @@ struct VisualSearchView: View {
                             .foregroundStyle(AppColors.ink)
                             .frame(maxWidth: .infinity)
                             .frame(height: 44)
-                            .background(AppColors.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppColors.outline, lineWidth: 1))
+                            .background(AppColors.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppColors.outline, lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                     }
@@ -346,16 +341,7 @@ struct VisualSearchView: View {
         return Button { onItemClick(item.id) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 ZStack(alignment: .topLeading) {
-                    AsyncImage(url: URL(string: item.photoUrl)) { phase in
-                        if case .success(let img) = phase {
-                            img.resizable().scaledToFill()
-                        } else {
-                            AppColors.surface
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 185)
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    RemoteCoverImage(url: item.photoUrl, height: 185, cornerRadius: 20)
 
                     HStack {
                         SimilarityBadgeView(percent: item.similarityPercent)
@@ -631,12 +617,7 @@ private struct AddWishlistSheet: View {
                         }
 
                         if let photoImage {
-                            Image(uiImage: photoImage)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 150)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            LocalCoverImage(image: photoImage, height: 150, cornerRadius: 14)
                         }
 
                         PhotosPicker(selection: $photoItem, matching: .images) {

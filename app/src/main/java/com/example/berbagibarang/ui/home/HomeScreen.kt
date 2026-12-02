@@ -334,21 +334,22 @@ fun HomeScreen(
                             contentDescription = userName,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surface)
                         )
                     } else {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(42.dp)
+                            color = BrandGreen,
+                            modifier = Modifier.size(44.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = userInitials,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onPrimary
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
                                 )
                             }
                         }
@@ -666,15 +667,15 @@ private fun NearYouCarouselCard(
 ) {
     Column(
         modifier = Modifier
-            .width(236.dp)
+            .width(216.dp)
             .clickable(onClick = onClick),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(148.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .height(152.dp)
+                .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surface)
         ) {
             AsyncImage(
@@ -764,8 +765,8 @@ private fun FeaturedDonationItem(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(198.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .height(196.dp)
+                .clip(RoundedCornerShape(22.dp))
                 .background(MaterialTheme.colorScheme.surface)
         ) {
             AsyncImage(

@@ -4,6 +4,7 @@ import Supabase
 enum ChatRepository {
     private static let tableRooms = "chat_rooms"
     private static let tableMessages = "chat_messages"
+    private static let bucketPhotos = "item-photos"
 
     private struct UnreadMsgRow: Decodable {
         let room_id: String
@@ -106,13 +107,25 @@ enum ChatRepository {
             .value
     }
 
-    static func sendMessage(roomId: String, content: String) async throws -> ChatMessage {
+    static func sendMessage(roomId: String, content: String, imageData: Data? = nil) async throws -> ChatMessage {
         guard let uid = await currentUserId() else {
             throw NSError(domain: "ChatRepository", code: 401, userInfo: [NSLocalizedDescriptionKey: "Silakan masuk ke akun Anda terlebih dahulu."])
         }
         let clean = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty else {
-            throw NSError(domain: "ChatRepository", code: 400, userInfo: [NSLocalizedDescriptionKey: "Pesan tidak boleh kosong."])
+        guard !clean.isEmpty || imageData != nil else {
+            throw NSError(domain: "ChatRepository", code: 400, userInfo: [NSLocalizedDescriptionKey: "Pesan atau foto tidak boleh kosong."])
+        }
+
+        var uploadedImageUrl: String? = nil
+        if let imageData {
+            let path = "chat/\(roomId)/\(uid)_\(Int(Date().timeIntervalSince1970 * 1000)).jpg"
+            try await SupabaseManager.client.storage
+                .from(bucketPhotos)
+                .upload(path, data: imageData, options: FileOptions(contentType: "image/jpeg", upsert: false))
+            uploadedImageUrl = try SupabaseManager.client.storage
+                .from(bucketPhotos)
+                .getPublicURL(path: path)
+                .absoluteString
         }
 
         let name = await currentUserDisplayName()
@@ -123,7 +136,8 @@ enum ChatRepository {
                     roomId: roomId,
                     senderId: uid,
                     senderName: name,
-                    content: clean
+                    content: clean,
+                    imageUrl: uploadedImageUrl
                 )
             )
             .select()

@@ -248,13 +248,17 @@ Deno.serve(async (req: Request) => {
 
     const notifications: PushMessage[] = [];
 
-    // 1. Pesan Chat Baru
+    // 1. Pesan Chat Baru (teks dan/atau foto)
     if (payload.table === "chat_messages" && payload.type === "INSERT") {
       const roomId = String(record.room_id ?? "");
       const senderId = String(record.sender_id ?? "");
       const content = String(record.content ?? "").trim();
+      const imageUrl = String(record.image_url ?? "").trim();
+      const displayBody = imageUrl
+        ? (content ? `📷 ${content}` : "📷 Mengirim foto")
+        : content;
 
-      if (roomId && senderId && content) {
+      if (roomId && senderId && displayBody) {
         const { data: room } = await supabase
           .from("chat_rooms")
           .select("donor_id, requester_id, donor_name, requester_name, item_title")
@@ -275,10 +279,10 @@ Deno.serve(async (req: Request) => {
               type: "chat",
               channel: "berbagibarang_chat",
               title: `${senderName} · ${itemTitle}`,
-              body: content,
+              body: displayBody,
               route: `chat_room/${roomId}`,
               tag: `chat_${roomId}`,
-              dedupeKey: `chat_${roomId}_${javaStringHash(content)}`,
+              dedupeKey: `chat_${roomId}_${javaStringHash(displayBody)}`,
               roomId,
             });
           }

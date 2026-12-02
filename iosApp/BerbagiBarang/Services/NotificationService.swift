@@ -106,10 +106,18 @@ final class NotificationService: NSObject, ObservableObject, UNUserNotificationC
         let fallback = (room.donorId == message.senderId ? room.donorName : room.requesterName) ?? "Pesan Baru"
         let sender = (message.senderName?.isEmpty == false ? message.senderName! : fallback)
 
+        let cleanContent = message.content.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bodyText: String
+        if let img = message.imageUrl, !img.isEmpty {
+            bodyText = cleanContent.isEmpty ? "📷 Mengirim foto" : "📷 \(cleanContent)"
+        } else {
+            bodyText = cleanContent
+        }
+
         postLocalNotification(
             id: "chat_\(message.roomId)_\(message.id)",
             title: "\(sender) · \(room.itemTitle)",
-            body: message.content,
+            body: bodyText,
             userInfo: ["type": "chat", "room_id": message.roomId]
         )
     }

@@ -262,9 +262,9 @@ fun DonateScreen() {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(216.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .height(210.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surface)
                         .clickable { takePhoto() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -301,7 +301,7 @@ fun DonateScreen() {
                 ) {
                     OutlinedButton(
                         onClick = { takePhoto() },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier.weight(1f).height(46.dp)
                     ) {
@@ -311,7 +311,7 @@ fun DonateScreen() {
                     }
                     OutlinedButton(
                         onClick = { galleryLauncher.launch("image/*") },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier.weight(1f).height(46.dp)
                     ) {
@@ -331,7 +331,7 @@ fun DonateScreen() {
                     onValueChange = { title = it },
                     label = { Text("Nama barang") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -372,7 +372,7 @@ fun DonateScreen() {
                     onValueChange = { desc = it },
                     label = { Text("Deskripsi kondisi") },
                     minLines = 3,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -411,7 +411,7 @@ fun DonateScreen() {
                         )
                     },
                     enabled = !fetchingLocation && !loading,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {

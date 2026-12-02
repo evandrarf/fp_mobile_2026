@@ -42,12 +42,7 @@ struct DonateView: View {
                                 )
 
                             if let selectedImage {
-                                Image(uiImage: selectedImage)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 210)
-                                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                                LocalCoverImage(image: selectedImage, height: 210, cornerRadius: 22)
                             } else {
                                 VStack(spacing: 8) {
                                     Image(systemName: "camera.viewfinder")

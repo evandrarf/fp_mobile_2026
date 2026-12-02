@@ -5,6 +5,7 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.contentOrNull
@@ -13,6 +14,7 @@ import kotlinx.serialization.json.jsonPrimitive
 object ChatRepository {
     private const val TABLE_ROOMS = "chat_rooms"
     private const val TABLE_MESSAGES = "chat_messages"
+    private const val BUCKET_PHOTOS = "item-photos"
 
     @Serializable
     private data class UnreadMsgRow(
@@ -104,11 +106,24 @@ object ChatRepository {
             .decodeList<ChatMessage>()
     }
 
-    suspend fun sendMessage(roomId: String, content: String): ChatMessage {
+    suspend fun sendMessage(
+        roomId: String,
+        content: String,
+        imageBytes: ByteArray? = null
+    ): ChatMessage {
         val user = supabase.auth.currentUserOrNull()
             ?: throw IllegalStateException("Silakan masuk ke akun Anda terlebih dahulu.")
         val clean = content.trim()
-        require(clean.isNotEmpty()) { "Pesan tidak boleh kosong." }
+        require(clean.isNotEmpty() || imageBytes != null) { "Pesan atau foto tidak boleh kosong." }
+
+        val uploadedImageUrl = if (imageBytes != null) {
+            val path = "chat/$roomId/${user.id}_${System.currentTimeMillis()}.jpg"
+            val bucket = supabase.storage.from(BUCKET_PHOTOS)
+            bucket.upload(path, imageBytes)
+            bucket.publicUrl(path)
+        } else {
+            null
+        }
 
         return supabase.from(TABLE_MESSAGES)
             .insert(
@@ -116,7 +131,8 @@ object ChatRepository {
                     roomId = roomId,
                     senderId = user.id,
                     senderName = currentUserDisplayName(),
-                    content = clean
+                    content = clean,
+                    imageUrl = uploadedImageUrl
                 )
             ) {
                 select()

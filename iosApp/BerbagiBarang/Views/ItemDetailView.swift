@@ -48,16 +48,7 @@ struct ItemDetailView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         // Rounded Hero Photo + Floating Back Button
                         ZStack(alignment: .topLeading) {
-                            AsyncImage(url: URL(string: currentItem.photoUrl)) { phase in
-                                if case .success(let img) = phase {
-                                    img.resizable().scaledToFill()
-                                } else {
-                                    AppColors.surface
-                                }
-                            }
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 290)
-                            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            RemoteCoverImage(url: currentItem.photoUrl, height: 290, cornerRadius: 24)
 
                             Button { dismiss() } label: {
                                 Image(systemName: "chevron.left")
@@ -361,6 +352,7 @@ struct ItemDetailView: View {
             }
         }
         .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(AppColors.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 

@@ -529,8 +529,8 @@ private fun VisualSearchTabContent(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(195.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .height(190.dp)
+                                .clip(RoundedCornerShape(18.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                         ) {
                             AsyncImage(
@@ -604,7 +604,7 @@ private fun VisualSearchTabContent(
                     ) {
                         FilledTonalButton(
                             onClick = onTakePhoto,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -613,7 +613,7 @@ private fun VisualSearchTabContent(
                         }
                         OutlinedButton(
                             onClick = onPickGallery,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -664,7 +664,7 @@ private fun VisualSearchTabContent(
                                     modifier = Modifier.size(16.dp)
                                 )
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(999.dp),
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = MaterialTheme.colorScheme.surface,
                                 labelColor = MaterialTheme.colorScheme.onSurface,
@@ -1193,7 +1193,7 @@ private fun WishlistMatchCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(76.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 )
 

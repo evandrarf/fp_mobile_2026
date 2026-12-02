@@ -116,12 +116,18 @@ object RealtimeNotificationManager {
             ?: fallbackName
             ?: "Pesan Baru"
 
+        val bodyText = when {
+            !msg.imageUrl.isNullOrBlank() && msg.content.isBlank() -> "📷 Mengirim foto"
+            !msg.imageUrl.isNullOrBlank() -> "📷 ${msg.content.trim()}"
+            else -> msg.content
+        }
+
         NotificationHelper.notifyNewChatMessage(
             context = context,
             roomId = msg.roomId,
             senderName = senderLabel,
             itemTitle = room.itemTitle,
-            content = msg.content
+            content = bodyText
         )
     }
 

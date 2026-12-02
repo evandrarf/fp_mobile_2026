@@ -705,10 +705,10 @@ private fun SpecTile(
     onClick: (() -> Unit)? = null
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
     ) {
         Column(
