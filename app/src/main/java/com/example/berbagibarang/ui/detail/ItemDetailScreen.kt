@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.example.berbagibarang.data.ChatRepository
 import com.example.berbagibarang.data.Item
 import com.example.berbagibarang.data.ItemRepository
 import com.example.berbagibarang.services.DistanceUtils
@@ -74,6 +75,7 @@ import com.example.berbagibarang.ui.components.StatusBadge
 import com.example.berbagibarang.ui.components.StatusDonatedBg
 import com.example.berbagibarang.ui.components.StatusDonatedFg
 import com.example.berbagibarang.ui.components.WhatsAppGreen
+import com.example.berbagibarang.ui.components.formatFriendlyError
 import com.example.berbagibarang.ui.components.formatIsoDateIndonesian
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -82,7 +84,9 @@ import java.util.Locale
 @Composable
 fun ItemDetailScreen(
     itemId: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenChatRoom: (String) -> Unit = {},
+    onOpenChatList: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -96,6 +100,7 @@ fun ItemDetailScreen(
     var userLocation by remember { mutableStateOf<UserCoordinates?>(null) }
     var showConfirmClaimDialog by remember { mutableStateOf(false) }
     var isUpdatingStatus by remember { mutableStateOf(false) }
+    var isOpeningChat by remember { mutableStateOf(false) }
 
     fun loadItem() {
         scope.launch {
@@ -109,7 +114,7 @@ fun ItemDetailScreen(
                     item = fetched
                 }
             } catch (e: Exception) {
-                errorMessage = e.message ?: "Gagal memuat detail barang."
+                errorMessage = formatFriendlyError(e, "Gagal memuat detail barang.")
             } finally {
                 isLoading = false
             }
@@ -222,7 +227,7 @@ fun ItemDetailScreen(
                         currentItem.longitude
                     )
                 }
-                val hasWhatsapp = ExternalIntentHelper.normalizeWhatsappNumber(currentItem.donorWhatsapp) != null
+                val isOwnItem = currentItem.donorId == ChatRepository.currentUserId()
                 val createdFormatted = formatIsoDateIndonesian(currentItem.createdAt)
 
                 Column(
@@ -252,7 +257,7 @@ fun ItemDetailScreen(
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        // Badge Kategori & Status
+                        // Badge Kategori, Status & Milik Sendiri
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -262,6 +267,20 @@ fun ItemDetailScreen(
                                 isAvailable = currentItem.isAvailable,
                                 label = currentItem.statusLabel
                             )
+                            if (isOwnItem) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        text = "Barang Anda",
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
                         }
 
                         // Judul Barang
@@ -441,45 +460,69 @@ fun ItemDetailScreen(
                         // Bagian Serah Terima & Klaim
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                text = "Hubungi Donatur & Klaim Barang",
+                                text = if (isOwnItem) "Donasi Milik Anda" else "Hubungi Donatur & Klaim Barang",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
 
-                            // Tombol Hubungi Donatur via WhatsApp
-                            Button(
-                                onClick = {
-                                    ExternalIntentHelper.openWhatsApp(
-                                        context = context,
-                                        donorWhatsapp = currentItem.donorWhatsapp,
-                                        itemTitle = currentItem.title
-                                    ).onFailure { err ->
+                            if (isOwnItem) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Ini adalah barang donasi milik Anda. Anda dapat menandainya sebagai Sudah Didonasikan setelah barang diserahkan.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(12.dp)
+                                    )
+                                }
+                            } else {
+                                // Tombol Chat Donatur In-App (Realtime WebSockets)
+                                Button(
+                                    onClick = {
                                         scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                err.message ?: "Gagal membuka WhatsApp."
-                                            )
+                                            isOpeningChat = true
+                                            try {
+                                                val room = ChatRepository.getOrCreateRoom(currentItem)
+                                                onOpenChatRoom(room.id)
+                                            } catch (e: Exception) {
+                                                snackbarHostState.showSnackbar(
+                                                    formatFriendlyError(e, "Gagal membuka ruang obrolan.")
+                                                )
+                                            } finally {
+                                                isOpeningChat = false
+                                            }
                                         }
-                                    }
-                                },
-                                enabled = hasWhatsapp,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = WhatsAppGreen,
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = if (hasWhatsapp) {
-                                        "Hubungi Donatur via WhatsApp"
-                                    } else {
-                                        "Nomor WhatsApp Donatur Tidak Tersedia"
                                     },
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                    enabled = !isOpeningChat,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = Color.White
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp)
+                                ) {
+                                    if (isOpeningChat) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color.White
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Membuka Obrolan...")
+                                    } else {
+                                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = "Chat Donatur di Aplikasi",
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
 
                             // Tombol Perubahan Status: Tersedia -> Sudah Didonasikan

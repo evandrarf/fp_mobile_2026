@@ -82,6 +82,7 @@ import com.example.berbagibarang.ui.components.CategoryBadge
 import com.example.berbagibarang.ui.components.InteractiveItemsMap
 import com.example.berbagibarang.ui.components.MapCameraAction
 import com.example.berbagibarang.ui.components.StatusBadge
+import com.example.berbagibarang.ui.components.formatFriendlyError
 import kotlinx.coroutines.launch
 import org.osmdroid.util.GeoPoint
 
@@ -122,7 +123,7 @@ fun MapScreen(
             try {
                 items = ItemRepository.fetchItems()
             } catch (e: Exception) {
-                snackbarHostState.showSnackbar(e.message ?: "Gagal memuat lokasi barang.")
+                snackbarHostState.showSnackbar(formatFriendlyError(e, "Gagal memuat lokasi barang."))
             } finally {
                 isLoading = false
             }

@@ -1,0 +1,12 @@
+# Salin file ini menjadi local.properties (jangan commit ke git)
+# Android SDK path biasanya otomatis diisi oleh Android Studio:
+# sdk.dir=/Users/<username>/Library/Android/sdk
+
+# Supabase (dari Project Settings -> API Keys)
+# Gunakan Publishable key (sb_publishable_...) atau legacy anon key.
+# JANGAN PERNAH memasukkan Secret key (sb_secret_...) ke aplikasi Android!
+SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+SUPABASE_ANON_KEY=sb_publishable_YOUR_KEY_HERE
+
+# Google Gemini API Key (gratis di https://aistudio.google.com/apikey)
+GEMINI_API_KEY=YOUR_GEMINI_API_KEY

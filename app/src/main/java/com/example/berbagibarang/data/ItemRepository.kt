@@ -2,17 +2,34 @@ package com.example.berbagibarang.data
 
 import com.example.berbagibarang.core.supabase
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 
 object ItemRepository {
     private const val TABLE_ITEMS = "items"
+
+    private val ITEM_COLUMNS = Columns.list(
+        "id",
+        "title",
+        "description",
+        "category",
+        "photo_url",
+        "latitude",
+        "longitude",
+        "kelurahan",
+        "kecamatan",
+        "donor_id",
+        "donor_whatsapp",
+        "status",
+        "created_at"
+    )
 
     /**
      * Mengambil seluruh barang donasi diurutkan dari yang terbaru.
      */
     suspend fun fetchItems(): List<Item> {
         return supabase.from(TABLE_ITEMS)
-            .select {
+            .select(ITEM_COLUMNS) {
                 order(column = "created_at", order = Order.DESCENDING)
             }
             .decodeList<Item>()
@@ -23,7 +40,7 @@ object ItemRepository {
      */
     suspend fun fetchItemById(itemId: String): Item? {
         return supabase.from(TABLE_ITEMS)
-            .select {
+            .select(ITEM_COLUMNS) {
                 filter {
                     eq("id", itemId)
                 }
@@ -59,7 +76,7 @@ object ItemRepository {
                 filter {
                     eq("id", itemId)
                 }
-                select()
+                select(ITEM_COLUMNS)
             }
             .decodeSingleOrNull<Item>()
     }
