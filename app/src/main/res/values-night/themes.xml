@@ -3,6 +3,8 @@
 
     <style name="Theme.BerbagiBarang" parent="android:Theme.Material.NoActionBar">
         <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
-        <item name="android:windowBackground">#FF0E0E10</item>
+        <item name="android:windowBackground">#FF24A841</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="s">#FF24A841</item>
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="s">@drawable/ic_launcher_foreground</item>
     </style>
 </resources>

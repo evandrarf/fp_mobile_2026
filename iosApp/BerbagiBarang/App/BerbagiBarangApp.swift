@@ -4,19 +4,32 @@ import SwiftUI
 @main
 struct BerbagiBarangApp: App {
     @StateObject private var authState = AuthStateModel()
+    @State private var splashMinTimeDone = false
+
+    private var showSplash: Bool {
+        !splashMinTimeDone || authState.isInitializing
+    }
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if authState.isInitializing {
-                    ZStack {
-                        AppColors.canvas.ignoresSafeArea()
-                        ProgressView()
-                    }
+            ZStack {
+                if showSplash {
+                    SplashView()
+                        .transition(.opacity)
                 } else if let uid = authState.userId {
                     MainShellView(userId: uid)
+                        .transition(.opacity)
                 } else {
                     AuthView()
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.32), value: showSplash)
+            .animation(.easeInOut(duration: 0.25), value: authState.userId)
+            .task {
+                if !splashMinTimeDone {
+                    try? await Task.sleep(nanoseconds: 950_000_000)
+                    splashMinTimeDone = true
                 }
             }
             .onOpenURL { url in
