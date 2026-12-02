@@ -34,4 +34,25 @@ data class Item(
     @SerialName("donor_whatsapp") val donorWhatsapp: String? = null,
     val status: String,
     @SerialName("created_at") val createdAt: String? = null
-)n
+) {
+    val isAvailable: Boolean
+        get() = status.equals(STATUS_TERSEDIA, ignoreCase = true)
+
+    val statusLabel: String
+        get() = if (isAvailable) "Tersedia" else "Sudah Didonasikan"
+
+    val areaLabel: String
+        get() = listOfNotNull(kelurahan, kecamatan)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .joinToString(", ")
+            .ifBlank { "Lokasi GPS tersedia" }
+
+    companion object {
+        const val STATUS_TERSEDIA = "tersedia"
+        const val STATUS_SUDAH_DIDONASIKAN = "sudah_didonasikan"
+        const val STATUS_DIDONASIKAN = "didonasikan"
+
+        val CATEGORIES = listOf("Pakaian", "Elektronik", "Buku", "Perabot", "Lainnya")
+    }
+}

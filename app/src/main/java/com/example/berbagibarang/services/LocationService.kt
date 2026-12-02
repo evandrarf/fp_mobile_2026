@@ -1,14 +1,22 @@
 package com.example.berbagibarang.services
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.location.Geocoder
+import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.util.Locale
+
+data class UserCoordinates(
+    val lat: Double,
+    val lng: Double
+)
 
 data class PlaceInfo(
     val lat: Double,
@@ -21,6 +29,29 @@ data class PlaceInfo(
 }
 
 class LocationService(private val context: Context) {
+
+    fun hasLocationPermission(): Boolean {
+        val fine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return fine || coarse
+    }
+
+    @SuppressLint("MissingPermission")
+    suspend fun getCurrentCoordinates(): UserCoordinates? {
+        if (!hasLocationPermission()) return null
+        val client = LocationServices.getFusedLocationProviderClient(context)
+        val fresh = runCatching {
+            client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null).await()
+        }.getOrNull()
+        val loc = fresh ?: runCatching { client.lastLocation.await() }.getOrNull()
+        return loc?.let { UserCoordinates(it.latitude, it.longitude) }
+    }
 
     @SuppressLint("MissingPermission") // izin diminta di UI sebelum fungsi ini dipanggil
     suspend fun getCurrentPlace(): PlaceInfo {
