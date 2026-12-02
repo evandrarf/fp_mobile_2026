@@ -16,3 +16,6 @@ local.properties
 .kotlin/
 *-firebase-adminsdk-*.json
 supabase/.temp/
+iosApp/Config.xcconfig
+iosApp/**/xcuserdata/
+iosApp/DerivedData/
