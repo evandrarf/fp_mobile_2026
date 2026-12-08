@@ -14,6 +14,7 @@ import kotlin.math.roundToInt
 
 enum class AmbientLightLevel {
     UNAVAILABLE,
+    WAITING,
     DARK,
     MODERATE,
     BRIGHT
@@ -29,7 +30,8 @@ data class AmbientLightState(
 
     val statusLabel: String
         get() = when (level) {
-            AmbientLightLevel.UNAVAILABLE -> "Sensor cahaya tidak tersedia"
+            AmbientLightLevel.UNAVAILABLE -> "Analisis foto aktif"
+            AmbientLightLevel.WAITING -> "Membaca cahaya..."
             AmbientLightLevel.DARK -> "Cahaya redup (${luxRounded ?: 0} lux)"
             AmbientLightLevel.MODERATE -> "Cahaya cukup (${luxRounded ?: 0} lux)"
             AmbientLightLevel.BRIGHT -> "Cahaya terang (${luxRounded ?: 0} lux)"
@@ -75,7 +77,7 @@ data class PhotoBrightnessReport(
 
 /**
  * Mengelola Android Hardware Ambient Light Sensor (`Sensor.TYPE_LIGHT`, satuan lux)
- * serta analisis kecerahan (perceptual luminance) foto yang baru diambil/dipilih.
+ * dengan batch latency 0 (respons instan) serta analisis kecerahan (perceptual luminance) foto.
  */
 object LightSensorManager {
     const val LOW_LIGHT_LUX_THRESHOLD = 40f
@@ -101,8 +103,8 @@ object LightSensorManager {
     }
 
     /**
-     * Mendaftarkan listener `Sensor.TYPE_LIGHT` secara real-time.
-     * Kembalikan fungsi unregister yang wajib dipanggil di `onDispose`.
+     * Mendaftarkan listener `Sensor.TYPE_LIGHT` secara real-time dengan `maxReportLatencyUs = 0`
+     * agar pembacaan awal dan perubahan cahaya langsung diterima tanpa buffering.
      */
     fun observeAmbientLight(
         context: Context,
@@ -115,6 +117,9 @@ object LightSensorManager {
             onUpdate(AmbientLightState(hasSensor = false, lux = null, level = AmbientLightLevel.UNAVAILABLE))
             return {}
         }
+
+        // Beri tahu UI segera bahwa sensor hardware tersedia sambil menunggu nilai lux pertama
+        onUpdate(AmbientLightState(hasSensor = true, lux = null, level = AmbientLightLevel.WAITING))
 
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent?) {
@@ -132,7 +137,15 @@ object LightSensorManager {
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
 
-        sensorManager.registerListener(listener, lightSensor, SensorManager.SENSOR_DELAY_UI)
+        val registered = runCatching {
+            sensorManager.registerListener(listener, lightSensor, SensorManager.SENSOR_DELAY_UI, 0)
+        }.getOrDefault(false)
+
+        if (!registered) {
+            onUpdate(AmbientLightState(hasSensor = false, lux = null, level = AmbientLightLevel.UNAVAILABLE))
+            return {}
+        }
+
         return {
             runCatching { sensorManager.unregisterListener(listener) }
         }
@@ -155,7 +168,10 @@ object LightSensorManager {
             BitmapFactory.decodeStream(stream, null, boundsOpts)
         }
         val sampleSize = computeInSampleSize(boundsOpts.outWidth, boundsOpts.outHeight, targetMax = 128)
-        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
         val bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, decodeOpts)
         } ?: return null
@@ -170,7 +186,10 @@ object LightSensorManager {
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
         val sampleSize = computeInSampleSize(boundsOpts.outWidth, boundsOpts.outHeight, targetMax = 128)
-        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
         return BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
     }
 
@@ -185,10 +204,16 @@ object LightSensorManager {
     }
 
     private fun analyzeBitmap(bitmap: Bitmap): PhotoBrightnessReport {
-        val scaled = Bitmap.createScaledBitmap(bitmap, 48, 48, true)
+        val softwareBmp = if (bitmap.config != Bitmap.Config.ARGB_8888) {
+            bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        } else {
+            bitmap
+        }
+        val scaled = Bitmap.createScaledBitmap(softwareBmp, 48, 48, true)
         val pixels = IntArray(48 * 48)
         scaled.getPixels(pixels, 0, 48, 0, 0, 48, 48)
-        if (scaled !== bitmap) scaled.recycle()
+        if (scaled !== softwareBmp) scaled.recycle()
+        if (softwareBmp !== bitmap) softwareBmp.recycle()
 
         var sum = 0.0
         for (px in pixels) {

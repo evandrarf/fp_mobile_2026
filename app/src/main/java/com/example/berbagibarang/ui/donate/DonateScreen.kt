@@ -73,6 +73,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import com.example.berbagibarang.core.supabase
 import com.example.berbagibarang.data.Item
@@ -111,6 +114,7 @@ private val categories = Item.CATEGORIES
 @Composable
 fun DonateScreen() {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val locationService = remember { LocationService(context) }
@@ -133,15 +137,39 @@ fun DonateScreen() {
     var showDimensionDialog by remember { mutableStateOf(false) }
     var measuredDimension by remember { mutableStateOf<DimensionMeasurement?>(null) }
 
-    // Hardware Ambient Light Sensor (Sensor.TYPE_LIGHT) & Auto-Warning Foto Terlalu Gelap
+    // Hardware Ambient Light Sensor (Sensor.TYPE_LIGHT) — otomatis re-register saat ON_RESUME (mis. balik dari Kamera)
     var ambientLight by remember { mutableStateOf(AmbientLightState(hasSensor = false)) }
     var photoBrightness by remember { mutableStateOf<PhotoBrightnessReport?>(null) }
 
-    DisposableEffect(context) {
-        val unregister = LightSensorManager.observeAmbientLight(context) { state ->
-            ambientLight = state
+    DisposableEffect(context, lifecycleOwner) {
+        var unregister: (() -> Unit)? = null
+
+        fun startSensor() {
+            unregister?.invoke()
+            unregister = LightSensorManager.observeAmbientLight(context) { state ->
+                ambientLight = state
+            }
         }
-        onDispose { unregister() }
+
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> startSensor()
+                Lifecycle.Event.ON_PAUSE -> {
+                    unregister?.invoke()
+                    unregister = null
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            startSensor()
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            unregister?.invoke()
+            unregister = null
+        }
     }
 
     LaunchedEffect(photoPath, photoUriString) {
@@ -373,35 +401,33 @@ fun DonateScreen() {
                     color = MaterialTheme.colorScheme.onBackground
                 )
 
-                if (ambientLight.hasSensor && ambientLight.lux != null) {
-                    val pillBg = if (ambientLight.isLowLight) statusPendingBg() else statusAvailableBg()
-                    val pillFg = if (ambientLight.isLowLight) statusPendingFg() else statusAvailableFg()
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = pillBg
+                val pillBg = if (ambientLight.isLowLight) statusPendingBg() else statusAvailableBg()
+                val pillFg = if (ambientLight.isLowLight) statusPendingFg() else statusAvailableFg()
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = pillBg
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (ambientLight.isLowLight) {
-                                    Icons.Outlined.NightsStay
-                                } else {
-                                    Icons.Outlined.LightMode
-                                },
-                                contentDescription = null,
-                                tint = pillFg,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = ambientLight.statusLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = pillFg
-                            )
-                        }
+                        Icon(
+                            imageVector = if (ambientLight.isLowLight) {
+                                Icons.Outlined.NightsStay
+                            } else {
+                                Icons.Outlined.LightMode
+                            },
+                            contentDescription = null,
+                            tint = pillFg,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = ambientLight.statusLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = pillFg
+                        )
                     }
                 }
             }

@@ -37,19 +37,26 @@ struct DonateView: View {
                             .font(AppFont.display(26))
                             .foregroundStyle(AppColors.ink)
                         Spacer()
-                        HStack(spacing: 5) {
-                            Image(systemName: lightMonitor.isLowAmbientLight ? "moon.fill" : "sun.max.fill")
-                                .font(.system(size: 11, weight: .semibold))
-                            Text(lightMonitor.statusLabel)
-                                .font(AppFont.labelBold(11))
+                        Button {
+                            if lightMonitor.level == .needsPermission {
+                                Task { await lightMonitor.requestPermissionAndStart() }
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: lightMonitor.isLowAmbientLight ? "moon.fill" : "sun.max.fill")
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(lightMonitor.statusLabel)
+                                    .font(AppFont.labelBold(11))
+                            }
+                            .foregroundStyle(lightMonitor.isLowAmbientLight ? AppColors.pendingFg : AppColors.availableFg)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                lightMonitor.isLowAmbientLight ? AppColors.pendingBg : AppColors.availableBg,
+                                in: Capsule()
+                            )
                         }
-                        .foregroundStyle(lightMonitor.isLowAmbientLight ? AppColors.pendingFg : AppColors.availableFg)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            lightMonitor.isLowAmbientLight ? AppColors.pendingBg : AppColors.availableBg,
-                            in: Capsule()
-                        )
+                        .buttonStyle(.plain)
                     }
                     .padding(.top, 8)
 
@@ -60,7 +67,7 @@ struct DonateView: View {
                                 .foregroundStyle(AppColors.pendingFg)
                                 .padding(.top, 2)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Pencahayaan Sekitar Redup")
+                                Text("Pencahayaan Sekitar Redup (\(lightMonitor.luxRounded ?? 0) lux)")
                                     .font(AppFont.labelBold(13))
                                     .foregroundStyle(AppColors.pendingFg)
                                 Text("Nyalakan lampu/flash atau pindah ke area lebih terang saat memotret agar kondisi barang & AI Auto-Fill lebih akurat.")
@@ -100,6 +107,7 @@ struct DonateView: View {
 
                         HStack(spacing: 10) {
                             Button {
+                                lightMonitor.stop()
                                 showCamera = true
                             } label: {
                                 HStack(spacing: 6) {
@@ -155,6 +163,7 @@ struct DonateView: View {
                                 Spacer(minLength: 4)
 
                                 Button {
+                                    lightMonitor.stop()
                                     showCamera = true
                                 } label: {
                                     Text("Foto Ulang")
@@ -287,6 +296,7 @@ struct DonateView: View {
                                 .foregroundStyle(AppColors.mutedInk)
                             Spacer()
                             Button {
+                                lightMonitor.stop()
                                 showLidarScanner = true
                             } label: {
                                 HStack(spacing: 5) {
@@ -453,8 +463,27 @@ struct DonateView: View {
                 }
             }
         }
+        .onChange(of: showCamera) { _, isOpen in
+            if isOpen {
+                lightMonitor.stop()
+            } else if !showLidarScanner {
+                lightMonitor.startIfAuthorized()
+            }
+        }
+        .onChange(of: showLidarScanner) { _, isOpen in
+            if isOpen {
+                lightMonitor.stop()
+            } else if !showCamera {
+                lightMonitor.startIfAuthorized()
+            }
+        }
         .onAppear {
-            lightMonitor.refresh()
+            if !showCamera && !showLidarScanner {
+                lightMonitor.startIfAuthorized()
+            }
+        }
+        .onDisappear {
+            lightMonitor.stop()
         }
     }
 
