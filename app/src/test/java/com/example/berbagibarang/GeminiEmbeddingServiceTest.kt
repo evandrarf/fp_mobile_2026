@@ -2,6 +2,7 @@ package com.example.berbagibarang
 
 import com.example.berbagibarang.data.SimilarItem
 import com.example.berbagibarang.services.GeminiEmbeddingService
+import com.example.berbagibarang.services.VisionAnalysis
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.util.Locale
@@ -52,5 +53,32 @@ class GeminiEmbeddingServiceTest {
         )
         assertEquals(88, item.similarityPercent)
         assertEquals(true, item.isAvailable)
+    }
+
+    @Test
+    fun visionAnalysis_autoFillHelpers_formatTitleAndDescriptionWithCondition() {
+        val full = VisionAnalysis(
+            itemName = "jaket denim",
+            category = "Pakaian",
+            tags = "jaket, denim, biru",
+            visualDetails = "Jaket denim biru lengan panjang bahan tebal",
+            suggestedTitle = "jaket denim biru lengan panjang",
+            suggestedDescription = "Jaket denim warna biru berbahan tebal, cocok untuk kuliah atau berkendara.",
+            conditionHint = "Terlihat terawat dan layak pakai"
+        )
+        assertEquals("Jaket denim biru lengan panjang", full.bestTitle())
+        assertEquals(
+            "Jaket denim warna biru berbahan tebal, cocok untuk kuliah atau berkendara.\nPerkiraan kondisi: Terlihat terawat dan layak pakai",
+            full.bestDescription()
+        )
+
+        val fallbackOnly = VisionAnalysis(
+            itemName = "kursi kayu",
+            category = "Perabot",
+            tags = "kursi, kayu",
+            visualDetails = "Kursi kayu cokelat 4 kaki"
+        )
+        assertEquals("Kursi kayu", fallbackOnly.bestTitle())
+        assertEquals("Kursi kayu cokelat 4 kaki", fallbackOnly.bestDescription())
     }
 }

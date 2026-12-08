@@ -3,7 +3,9 @@ import SwiftUI
 
 @main
 struct BerbagiBarangApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var authState = AuthStateModel()
+    @ObservedObject private var biometricAuth = BiometricAuthManager.shared
     @State private var splashMinTimeDone = false
 
     private var showSplash: Bool {
@@ -17,8 +19,15 @@ struct BerbagiBarangApp: App {
                     SplashView()
                         .transition(.opacity)
                 } else if let uid = authState.userId {
-                    MainShellView(userId: uid)
-                        .transition(.opacity)
+                    ZStack {
+                        MainShellView(userId: uid)
+                        if biometricAuth.isEnabled && biometricAuth.isLocked {
+                            BiometricLockView()
+                                .transition(.opacity)
+                        }
+                    }
+                    .animation(.easeInOut(duration: 0.22), value: biometricAuth.isLocked)
+                    .transition(.opacity)
                 } else {
                     AuthView()
                         .transition(.opacity)
@@ -30,6 +39,16 @@ struct BerbagiBarangApp: App {
                 if !splashMinTimeDone {
                     try? await Task.sleep(nanoseconds: 950_000_000)
                     splashMinTimeDone = true
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .background:
+                    biometricAuth.onAppBackgrounded()
+                case .active:
+                    biometricAuth.onAppForegrounded(isAuthenticated: authState.userId != nil)
+                default:
+                    break
                 }
             }
             .onOpenURL { url in
@@ -61,6 +80,7 @@ final class AuthStateModel: ObservableObject {
                     }
                 case .signedOut:
                     self.userId = nil
+                    BiometricAuthManager.shared.unlock()
                     NotificationService.shared.stopListening()
                 default:
                     break

@@ -41,7 +41,9 @@
 		<string>whatsapp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>BerbagiBarang membutuhkan akses kamera untuk memotret barang donasi atau melakukan pencarian visual.</string>
+	<string>BerbagiBarang membutuhkan akses kamera &amp; LiDAR untuk memotret barang donasi, mengukur dimensi barang 3D, dan melakukan pencarian visual.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>BerbagiBarang menggunakan Face ID / Touch ID untuk melindungi akses ke akun, obrolan, dan donasi Anda.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>BerbagiBarang membutuhkan lokasi GPS untuk menampilkan barang donasi di sekitarmu dan menandai lokasi pengambilan.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

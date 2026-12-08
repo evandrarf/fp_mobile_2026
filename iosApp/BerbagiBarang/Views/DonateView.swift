@@ -17,6 +17,11 @@ struct DonateView: View {
     @State private var isLocating = false
     @State private var isSubmitting = false
     @State private var submitStage = ""
+    @State private var isAutoFilling = false
+    @State private var aiVisionResult: VisionAnalysis?
+    @State private var showAiBanner = false
+    @State private var showLidarScanner = false
+    @State private var measuredDimensions: LidarMeasurementResult?
     @State private var toastMessage: String?
 
     var body: some View {
@@ -70,6 +75,7 @@ struct DonateView: View {
                                 .background(AppColors.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppColors.outline, lineWidth: 1))
                             }
+                            .disabled(isSubmitting || isAutoFilling)
                             .buttonStyle(.plain)
 
                             PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
@@ -84,7 +90,75 @@ struct DonateView: View {
                                 .background(AppColors.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppColors.outline, lineWidth: 1))
                             }
+                            .disabled(isSubmitting || isAutoFilling)
                             .buttonStyle(.plain)
+                        }
+
+                        // Tombol AI Auto-Fill muncul begitu foto dipilih/dipotret
+                        if selectedImage != nil {
+                            Button {
+                                Task { await autoFillWithAi() }
+                            } label: {
+                                HStack(spacing: 8) {
+                                    if isAutoFilling {
+                                        ProgressView().tint(.white)
+                                        Text("AI sedang mengenali barang...")
+                                    } else {
+                                        Image(systemName: "sparkles")
+                                        Text(aiVisionResult == nil ? "Isi Otomatis dengan AI" : "Analisis Ulang dengan AI")
+                                    }
+                                }
+                                .font(AppFont.titleBold(14))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 48)
+                                .background(AppColors.brandGreen, in: Capsule())
+                            }
+                            .disabled(isAutoFilling || isSubmitting)
+                            .buttonStyle(.plain)
+
+                            if showAiBanner, let vision = aiVisionResult {
+                                HStack(alignment: .top, spacing: 10) {
+                                    Image(systemName: "sparkles")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(AppColors.availableFg)
+                                        .padding(.top, 2)
+
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        let headerTitle = vision.bestTitle.isEmpty ? "Barang Donasi" : vision.bestTitle
+                                        let catSuffix = vision.category.map { " · \($0)" } ?? ""
+                                        Text("Terdeteksi AI: \(headerTitle)\(catSuffix)")
+                                            .font(AppFont.labelBold(13))
+                                            .foregroundStyle(AppColors.availableFg)
+
+                                        if !vision.conditionHint.isEmpty {
+                                            Text("Saran kondisi: \(vision.conditionHint)")
+                                                .font(AppFont.caption(12))
+                                                .foregroundStyle(AppColors.availableFg)
+                                        }
+
+                                        Text("Judul, kategori, dan deskripsi sudah diisi otomatis. Anda bisa langsung mengoreksi sebelum mengunggah.")
+                                            .font(AppFont.caption(11))
+                                            .foregroundStyle(AppColors.availableFg.opacity(0.85))
+                                    }
+
+                                    Spacer(minLength: 4)
+
+                                    Button {
+                                        withAnimation { showAiBanner = false }
+                                    } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 12, weight: .bold))
+                                            .foregroundStyle(AppColors.availableFg)
+                                            .padding(4)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(AppColors.availableBg, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                            }
                         }
                     }
 
@@ -130,11 +204,54 @@ struct DonateView: View {
                         }
                     }
 
-                    // Description
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Deskripsi & kondisi barang")
-                            .font(AppFont.label(13))
-                            .foregroundStyle(AppColors.mutedInk)
+                    // Description + LiDAR Dimension Scanner
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Deskripsi & kondisi barang")
+                                .font(AppFont.label(13))
+                                .foregroundStyle(AppColors.mutedInk)
+                            Spacer()
+                            Button {
+                                showLidarScanner = true
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "ruler")
+                                        .font(.system(size: 12, weight: .semibold))
+                                    Text(LidarCapability.hasHardwareLidar ? "Ukur LiDAR" : "Ukur AR")
+                                        .font(AppFont.labelBold(12))
+                                }
+                                .foregroundStyle(AppColors.availableFg)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(AppColors.availableBg, in: Capsule())
+                            }
+                            .disabled(isSubmitting)
+                            .buttonStyle(.plain)
+                        }
+
+                        if let dims = measuredDimensions, dims.hasAnyValue {
+                            HStack(spacing: 8) {
+                                Image(systemName: "cube.transparent")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(AppColors.availableFg)
+                                Text(dims.descriptionLine)
+                                    .font(AppFont.labelBold(12))
+                                    .foregroundStyle(AppColors.availableFg)
+                                Spacer()
+                                Button {
+                                    measuredDimensions = nil
+                                } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(AppColors.availableFg)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(AppColors.availableBg, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+
                         TextField("Ceritakan kondisi, ukuran, atau cara pengambilan...", text: $description, axis: .vertical)
                             .font(AppFont.body(15))
                             .foregroundStyle(AppColors.ink)
@@ -222,7 +339,7 @@ struct DonateView: View {
                             in: Capsule()
                         )
                     }
-                    .disabled(!canSubmit || isSubmitting)
+                    .disabled(!canSubmit || isSubmitting || isAutoFilling)
                     .padding(.top, 4)
                     .padding(.bottom, 110)
                 }
@@ -238,6 +355,15 @@ struct DonateView: View {
         .sheet(isPresented: $showCamera) {
             CameraPickerView { image in
                 selectedImage = image
+                aiVisionResult = nil
+                showAiBanner = false
+            }
+        }
+        .fullScreenCover(isPresented: $showLidarScanner) {
+            LidarMeasureView { result in
+                measuredDimensions = result
+                appendMeasurementToDescription(result.descriptionLine)
+                showToast("Dimensi berhasil ditambahkan: \(result.formattedDimensions)")
             }
         }
         .onChange(of: selectedPhotoItem) { _, newItem in
@@ -245,6 +371,8 @@ struct DonateView: View {
                 if let data = try? await newItem?.loadTransferable(type: Data.self),
                    let img = UIImage(data: data) {
                     selectedImage = img
+                    aiVisionResult = nil
+                    showAiBanner = false
                 }
             }
         }
@@ -261,6 +389,44 @@ struct DonateView: View {
             place = fetched
         } else {
             showToast("Izin lokasi belum aktif atau GPS belum tersedia.")
+        }
+    }
+
+    private func autoFillWithAi() async {
+        guard let selectedImage else {
+            showToast("Ambil atau pilih foto barang terlebih dahulu.")
+            return
+        }
+        guard GeminiEmbeddingService.isConfigured else {
+            showToast("Layanan AI belum dikonfigurasi. Periksa GEMINI_API_KEY.")
+            return
+        }
+        guard let aiBytes = ImageProcessor.compress(selectedImage, maxSide: 768, quality: 0.75) else {
+            showToast("Gagal memproses foto.")
+            return
+        }
+
+        isAutoFilling = true
+        defer { isAutoFilling = false }
+
+        do {
+            let vision = try await GeminiEmbeddingService.analyzeImage(aiBytes)
+            aiVisionResult = vision
+
+            if !vision.bestTitle.isEmpty {
+                title = vision.bestTitle
+            }
+            if let detectedCat = vision.category,
+               let matched = Item.categories.first(where: { $0.caseInsensitiveCompare(detectedCat) == .orderedSame }) {
+                category = matched
+            }
+            if !vision.bestDescription.isEmpty {
+                description = vision.bestDescription
+            }
+            withAnimation { showAiBanner = true }
+            showToast("Form berhasil diisi otomatis oleh AI. Silakan koreksi bila perlu.")
+        } catch {
+            showToast(FriendlyError.format(error, fallback: "Gagal menganalisis foto dengan AI."))
         }
     }
 
@@ -286,7 +452,8 @@ struct DonateView: View {
                     imageData: aiBytes,
                     title: title,
                     category: category,
-                    description: description
+                    description: description,
+                    precomputedVision: aiVisionResult
                 ) {
                     vectorLiteral = GeminiEmbeddingService.toPgVectorString(vec)
                 }
@@ -309,6 +476,9 @@ struct DonateView: View {
             whatsapp = ""
             self.selectedImage = nil
             self.selectedPhotoItem = nil
+            self.aiVisionResult = nil
+            self.showAiBanner = false
+            self.measuredDimensions = nil
 
             if matchedCount > 0 {
                 showToast("Donasi dipublikasikan! Cocok dengan \(matchedCount) wishlist pengguna.")
@@ -318,6 +488,16 @@ struct DonateView: View {
         } catch {
             showToast(FriendlyError.format(error, fallback: "Gagal mengunggah donasi."))
         }
+    }
+
+    private func appendMeasurementToDescription(_ line: String) {
+        guard !line.isEmpty else { return }
+        let cleaned = description
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.hasPrefix("Perkiraan dimensi (") }
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        description = cleaned.isEmpty ? line : "\(cleaned)\n\(line)"
     }
 
     private func showToast(_ msg: String) {

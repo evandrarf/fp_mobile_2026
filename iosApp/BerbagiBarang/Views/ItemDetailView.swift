@@ -1,4 +1,5 @@
 import MapKit
+import PhotosUI
 import SwiftUI
 
 struct ItemDetailView: View {
@@ -16,10 +17,12 @@ struct ItemDetailView: View {
     @State private var isOpeningChat = false
     @State private var isUpdatingClaim = false
     @State private var toastMessage: String?
-    @State private var pendingDialogAction: ClaimDialogAction?
+    @State private var pendingDialogAction: DetailDialogAction?
+    @State private var showEditSheet = false
+    @State private var isDeletingItem = false
 
-    private enum ClaimDialogAction: Identifiable {
-        case requestClaim, confirmDonor, cancelClaim
+    private enum DetailDialogAction: Identifiable {
+        case requestClaim, confirmDonor, cancelClaim, deleteItem
         var id: Int { hashValue }
     }
 
@@ -165,8 +168,68 @@ struct ItemDetailView: View {
                                 .disabled(isOpeningChat)
                             }
 
-                            // Two-Way Claim Actions
-                            if currentItem.isAvailable && !isOwnItem {
+                            // Two-Way Claim & Owner CRUD Actions
+                            if isOwnItem && currentItem.isAvailable {
+                                HStack(spacing: 10) {
+                                    Button {
+                                        showEditSheet = true
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: "pencil")
+                                            Text("Edit Barang")
+                                        }
+                                        .font(AppFont.titleBold(14))
+                                        .foregroundStyle(AppColors.ink)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 50)
+                                        .background(AppColors.surface, in: Capsule())
+                                        .overlay(Capsule().stroke(AppColors.outline, lineWidth: 1))
+                                    }
+                                    .disabled(isDeletingItem)
+                                    .buttonStyle(.plain)
+
+                                    Button {
+                                        pendingDialogAction = .deleteItem
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            if isDeletingItem {
+                                                ProgressView()
+                                            } else {
+                                                Image(systemName: "trash")
+                                            }
+                                            Text("Hapus")
+                                        }
+                                        .font(AppFont.titleBold(14))
+                                        .foregroundStyle(AppColors.alertRed)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 50)
+                                        .background(AppColors.surface, in: Capsule())
+                                        .overlay(Capsule().stroke(AppColors.alertRed.opacity(0.65), lineWidth: 1))
+                                    }
+                                    .disabled(isDeletingItem)
+                                    .buttonStyle(.plain)
+                                }
+                            } else if isOwnItem && currentItem.isDonated {
+                                Button {
+                                    pendingDialogAction = .deleteItem
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        if isDeletingItem {
+                                            ProgressView()
+                                        } else {
+                                            Image(systemName: "trash")
+                                        }
+                                        Text(isDeletingItem ? "Menghapus..." : "Hapus Barang dari Riwayat")
+                                    }
+                                    .font(AppFont.bodyMedium(14))
+                                    .foregroundStyle(AppColors.alertRed)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 48)
+                                    .overlay(Capsule().stroke(AppColors.alertRed.opacity(0.6), lineWidth: 1))
+                                }
+                                .disabled(isDeletingItem)
+                                .buttonStyle(.plain)
+                            } else if currentItem.isAvailable && !isOwnItem {
                                 Button {
                                     pendingDialogAction = .requestClaim
                                 } label: {
@@ -218,6 +281,13 @@ struct ItemDetailView: View {
                                         .overlay(Capsule().stroke(AppColors.alertRed.opacity(0.6), lineWidth: 1))
                                     }
                                     .disabled(isUpdatingClaim)
+
+                                    Text("Untuk mengedit atau menghapus barang, batalkan pengajuan klaim terlebih dahulu.")
+                                        .font(AppFont.caption(12))
+                                        .foregroundStyle(AppColors.mutedInk)
+                                        .padding(12)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .background(AppColors.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 } else if isCurrentClaimer {
                                     Button {
                                         pendingDialogAction = .cancelClaim
@@ -261,6 +331,14 @@ struct ItemDetailView: View {
         }
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $showEditSheet) {
+            if let currentItem = item {
+                EditItemSheet(item: currentItem) { updated in
+                    self.item = updated
+                    showToast("Perubahan barang berhasil disimpan!")
+                }
+            }
+        }
         .alert(item: $pendingDialogAction) { action in
             switch action {
             case .requestClaim:
@@ -283,6 +361,13 @@ struct ItemDetailView: View {
                     message: Text("Pengajuan klaim akan dibatalkan dan barang kembali tersedia untuk pengguna lain."),
                     primaryButton: .destructive(Text("Ya, Batalkan")) { Task { await executeClaimAction(action) } },
                     secondaryButton: .cancel(Text("Kembali"))
+                )
+            case .deleteItem:
+                return Alert(
+                    title: Text("Hapus Barang Donasi?"),
+                    message: Text("Barang \"\(item?.title ?? "")\" beserta ruang obrolan terkait akan dihapus permanen dan tidak dapat dikembalikan."),
+                    primaryButton: .destructive(Text("Ya, Hapus")) { Task { await executeDeleteItem() } },
+                    secondaryButton: .cancel(Text("Batal"))
                 )
             }
         }
@@ -402,7 +487,7 @@ struct ItemDetailView: View {
         }
     }
 
-    private func executeClaimAction(_ action: ClaimDialogAction) async {
+    private func executeClaimAction(_ action: DetailDialogAction) async {
         isUpdatingClaim = true
         defer { isUpdatingClaim = false }
         do {
@@ -416,6 +501,8 @@ struct ItemDetailView: View {
             case .cancelClaim:
                 item = try await ItemRepository.cancelClaimItem(itemId)
                 showToast("Klaim dibatalkan. Barang kembali tersedia.")
+            case .deleteItem:
+                break
             }
         } catch {
             showToast(FriendlyError.format(error))
@@ -428,11 +515,259 @@ struct ItemDetailView: View {
         mapItem.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving])
     }
 
+    private func executeDeleteItem() async {
+        guard let currentItem = item else { return }
+        isDeletingItem = true
+        defer { isDeletingItem = false }
+        do {
+            try await ItemRepository.deleteItem(currentItem)
+            dismiss()
+        } catch {
+            showToast(FriendlyError.format(error, fallback: "Gagal menghapus barang donasi."))
+        }
+    }
+
     private func showToast(_ msg: String) {
         withAnimation { toastMessage = msg }
         Task {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             withAnimation { toastMessage = nil }
+        }
+    }
+}
+
+private struct EditItemSheet: View {
+    let item: Item
+    let onSaved: (Item) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var locationManager = LocationManager.shared
+
+    @State private var title: String
+    @State private var description: String
+    @State private var category: String
+    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var newImage: UIImage?
+    @State private var showCamera = false
+    @State private var newPlace: LocationPlace?
+    @State private var isLocating = false
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+
+    init(item: Item, onSaved: @escaping (Item) -> Void) {
+        self.item = item
+        self.onSaved = onSaved
+        _title = State(initialValue: item.title)
+        _description = State(initialValue: item.description ?? "")
+        let matchedCat = Item.categories.first { $0.caseInsensitiveCompare(item.category) == .orderedSame } ?? Item.categories[0]
+        _category = State(initialValue: matchedCat)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 16) {
+                    // Photo preview
+                    if let newImage {
+                        LocalCoverImage(image: newImage, height: 190, cornerRadius: 18)
+                    } else {
+                        RemoteCoverImage(url: item.photoUrl, height: 190, cornerRadius: 18)
+                    }
+
+                    HStack(spacing: 10) {
+                        Button {
+                            showCamera = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "camera")
+                                Text("Kamera")
+                            }
+                            .font(AppFont.labelBold(13))
+                            .foregroundStyle(AppColors.ink)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(AppColors.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppColors.outline, lineWidth: 1))
+                        }
+                        .disabled(isSaving)
+                        .buttonStyle(.plain)
+
+                        PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "photo.on.rectangle")
+                                Text("Galeri")
+                            }
+                            .font(AppFont.labelBold(13))
+                            .foregroundStyle(AppColors.ink)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(AppColors.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppColors.outline, lineWidth: 1))
+                        }
+                        .disabled(isSaving)
+                        .buttonStyle(.plain)
+                    }
+
+                    // Title
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Nama barang")
+                            .font(AppFont.label(13))
+                            .foregroundStyle(AppColors.mutedInk)
+                        TextField("Nama barang", text: $title)
+                            .font(AppFont.body(15))
+                            .foregroundStyle(AppColors.ink)
+                            .padding(.horizontal, 14)
+                            .frame(height: 48)
+                            .background(AppColors.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppColors.hairline, lineWidth: 1))
+                    }
+
+                    // Category
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Kategori")
+                            .font(AppFont.label(13))
+                            .foregroundStyle(AppColors.mutedInk)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(Item.categories, id: \.self) { cat in
+                                    let selected = category == cat
+                                    Button {
+                                        category = cat
+                                    } label: {
+                                        Text(cat)
+                                            .font(selected ? AppFont.labelBold(13) : AppFont.caption(13))
+                                            .foregroundStyle(selected ? AppColors.onPrimaryButton : AppColors.ink)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 8)
+                                            .background(selected ? AppColors.primaryButton : AppColors.surface, in: Capsule())
+                                            .overlay(Capsule().stroke(selected ? Color.clear : AppColors.hairline, lineWidth: 1))
+                                    }
+                                    .disabled(isSaving)
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+
+                    // Description
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Deskripsi kondisi")
+                            .font(AppFont.label(13))
+                            .foregroundStyle(AppColors.mutedInk)
+                        TextField("Ceritakan kondisi barang...", text: $description, axis: .vertical)
+                            .font(AppFont.body(15))
+                            .foregroundStyle(AppColors.ink)
+                            .lineLimit(3...6)
+                            .padding(14)
+                            .background(AppColors.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(AppColors.hairline, lineWidth: 1))
+                    }
+
+                    // Optional Location update
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Lokasi: \(newPlace?.label.isEmpty == false ? newPlace!.label : item.areaLabel)")
+                            .font(AppFont.caption(12))
+                            .foregroundStyle(AppColors.mutedInk)
+                        Button {
+                            Task {
+                                isLocating = true
+                                defer { isLocating = false }
+                                if let fetched = await locationManager.fetchCurrentPlace() {
+                                    newPlace = fetched
+                                } else {
+                                    errorMessage = "Izin lokasi belum aktif atau GPS belum tersedia."
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                if isLocating {
+                                    ProgressView().scaleEffect(0.8)
+                                } else {
+                                    Image(systemName: "location.fill")
+                                }
+                                Text("Perbarui Lokasi GPS (Opsional)")
+                            }
+                            .font(AppFont.labelBold(13))
+                            .foregroundStyle(AppColors.ink)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(AppColors.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(AppColors.outline, lineWidth: 1))
+                        }
+                        .disabled(isSaving || isLocating)
+                        .buttonStyle(.plain)
+                    }
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(AppFont.caption(12))
+                            .foregroundStyle(AppColors.alertRed)
+                    }
+
+                    Button {
+                        Task { await saveChanges() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isSaving { ProgressView().tint(AppColors.onPrimaryButton) }
+                            Text(isSaving ? "Menyimpan..." : "Simpan Perubahan")
+                        }
+                        .font(AppFont.titleBold(15))
+                        .foregroundStyle(AppColors.onPrimaryButton)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .background(
+                            title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving
+                                ? AppColors.mutedInk.opacity(0.4)
+                                : AppColors.primaryButton,
+                            in: Capsule()
+                        )
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
+                    .padding(.top, 4)
+                }
+                .padding(20)
+            }
+            .background(AppColors.canvas.ignoresSafeArea())
+            .navigationTitle("Edit Barang Donasi")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Batal") { dismiss() }
+                        .disabled(isSaving)
+                }
+            }
+            .sheet(isPresented: $showCamera) {
+                CameraPickerView { newImage = $0 }
+            }
+            .onChange(of: selectedPhotoItem) { _, newItem in
+                Task {
+                    if let data = try? await newItem?.loadTransferable(type: Data.self),
+                       let img = UIImage(data: data) {
+                        newImage = img
+                    }
+                }
+            }
+        }
+    }
+
+    private func saveChanges() async {
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+        do {
+            let photoData = newImage.flatMap { ImageProcessor.compress($0, maxSide: 1024, quality: 0.78) }
+            let updated = try await ItemRepository.updateItem(
+                existingItem: item,
+                title: title,
+                description: description,
+                category: category,
+                newPhotoData: photoData,
+                newPlace: newPlace
+            )
+            onSaved(updated)
+            dismiss()
+        } catch {
+            errorMessage = FriendlyError.format(error, fallback: "Gagal menyimpan perubahan barang.")
         }
     }
 }

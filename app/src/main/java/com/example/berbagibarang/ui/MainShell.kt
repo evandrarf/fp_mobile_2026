@@ -143,7 +143,10 @@ fun MainShell() {
                 VisualSearchScreen(onItemClick = { itemId -> nav.navigate("item_detail/$itemId") })
             }
             composable("profile") {
-                ProfileScreen(onOpenChats = { nav.navigate(ROUTE_CHAT_LIST) })
+                ProfileScreen(
+                    onOpenChats = { nav.navigate(ROUTE_CHAT_LIST) },
+                    onItemClick = { itemId -> nav.navigate("item_detail/$itemId") }
+                )
             }
             composable(
                 route = ROUTE_ITEM_DETAIL,

@@ -1,6 +1,9 @@
 package com.example.berbagibarang
 
 import com.example.berbagibarang.data.Item
+import com.example.berbagibarang.data.ItemRepository
+import com.example.berbagibarang.services.DepthSensorManager
+import com.example.berbagibarang.services.DimensionMeasurement
 import com.example.berbagibarang.services.DistanceUtils
 import com.example.berbagibarang.services.ExternalIntentHelper
 import org.junit.Assert.assertEquals
@@ -62,5 +65,34 @@ class DistanceUtilsTest {
         val donated = available.copy(status = Item.STATUS_SUDAH_DIDONASIKAN)
         assertFalse(donated.isAvailable)
         assertEquals("Sudah Didonasikan", donated.statusLabel)
+    }
+
+    @Test
+    fun extractStoragePath_parsesSupabasePublicUrlsOnly() {
+        assertEquals(
+            "uid-123/1710000000.jpg",
+            ItemRepository.extractStoragePath("https://abc.supabase.co/storage/v1/object/public/item-photos/uid-123/1710000000.jpg")
+        )
+        assertEquals(
+            "items/uid-123/1710000000.jpg",
+            ItemRepository.extractStoragePath("https://abc.supabase.co/storage/v1/object/public/item-photos/items/uid-123/1710000000.jpg?t=1")
+        )
+        assertNull(ItemRepository.extractStoragePath("https://images.unsplash.com/photo-123"))
+    }
+
+    @Test
+    fun dimensionMeasurement_formatsAndReplacesExistingLine() {
+        val dims = DimensionMeasurement(lengthCm = 65.2, widthCm = 45.0, heightCm = 80.4, sourceLabel = "Depth/ToF")
+        assertEquals("65 × 45 × 80 cm (P×L×T)", dims.formattedDimensions())
+        assertEquals("Perkiraan dimensi (Depth/ToF): 65 × 45 × 80 cm (P×L×T)", dims.toDescriptionLine())
+
+        val merged = DepthSensorManager.mergeIntoDescription(
+            existingDescription = "Kursi kayu kokoh.\nPerkiraan dimensi (Manual): 50 cm",
+            dimensionLine = dims.toDescriptionLine()
+        )
+        assertEquals(
+            "Kursi kayu kokoh.\nPerkiraan dimensi (Depth/ToF): 65 × 45 × 80 cm (P×L×T)",
+            merged
+        )
     }
 }

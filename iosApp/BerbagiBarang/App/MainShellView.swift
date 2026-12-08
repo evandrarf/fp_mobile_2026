@@ -57,7 +57,10 @@ struct MainShellView: View {
                         case .search:
                             VisualSearchView(onItemClick: { path.append(.itemDetail($0)) })
                         case .profile:
-                            ProfileView(onOpenChats: { path.append(.chatList) })
+                            ProfileView(
+                                onOpenChats: { path.append(.chatList) },
+                                onItemClick: { path.append(.itemDetail($0)) }
+                            )
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

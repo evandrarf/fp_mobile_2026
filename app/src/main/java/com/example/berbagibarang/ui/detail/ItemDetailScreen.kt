@@ -1,11 +1,13 @@
 package com.example.berbagibarang.ui.detail
 
 import android.Manifest
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,11 +28,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material3.AlertDialog
@@ -42,6 +49,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -55,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,13 +76,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import coil3.compose.AsyncImage
 import com.example.berbagibarang.data.ChatRepository
 import com.example.berbagibarang.data.Item
 import com.example.berbagibarang.data.ItemRepository
 import com.example.berbagibarang.services.DistanceUtils
 import com.example.berbagibarang.services.ExternalIntentHelper
+import com.example.berbagibarang.services.ImageUtils
 import com.example.berbagibarang.services.LocationService
+import com.example.berbagibarang.services.PlaceInfo
 import com.example.berbagibarang.services.UserCoordinates
 import com.example.berbagibarang.ui.components.FriendlyErrorCard
 import com.example.berbagibarang.ui.components.OsmMiniMap
@@ -84,7 +97,10 @@ import com.example.berbagibarang.ui.components.statusAvailableFg
 import com.example.berbagibarang.ui.components.statusPendingBg
 import com.example.berbagibarang.ui.components.statusPendingFg
 import com.example.berbagibarang.ui.theme.BrandGreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 private enum class ClaimDialogAction {
     REQUEST_CLAIM,
@@ -115,6 +131,9 @@ fun ItemDetailScreen(
     var activeDialog by remember { mutableStateOf<ClaimDialogAction?>(null) }
     var isUpdatingStatus by remember { mutableStateOf(false) }
     var isOpeningChat by remember { mutableStateOf(false) }
+    var showEditDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var isDeletingItem by remember { mutableStateOf(false) }
 
     fun loadItem(showRefreshing: Boolean = false) {
         scope.launch {
@@ -514,17 +533,76 @@ fun ItemDetailScreen(
                             }
 
                             when {
-                                currentItem.isDonated -> Unit
+                                currentItem.isDonated -> {
+                                    if (isOwnItem) {
+                                        OutlinedButton(
+                                            onClick = { showDeleteDialog = true },
+                                            enabled = !isDeletingItem,
+                                            shape = RoundedCornerShape(999.dp),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp)
+                                        ) {
+                                            if (isDeletingItem) {
+                                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("Menghapus...")
+                                            } else {
+                                                Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("Hapus Barang dari Riwayat")
+                                            }
+                                        }
+                                    }
+                                }
 
                                 currentItem.isAvailable -> {
                                     if (isOwnItem) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Button(
+                                                onClick = { showEditDialog = true },
+                                                enabled = !isDeletingItem,
+                                                shape = RoundedCornerShape(999.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(52.dp)
+                                            ) {
+                                                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("Edit Barang", fontWeight = FontWeight.SemiBold)
+                                            }
+                                            OutlinedButton(
+                                                onClick = { showDeleteDialog = true },
+                                                enabled = !isDeletingItem,
+                                                shape = RoundedCornerShape(999.dp),
+                                                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.7f)),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                                modifier = Modifier
+                                                    .weight(0.85f)
+                                                    .height(52.dp)
+                                            ) {
+                                                if (isDeletingItem) {
+                                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                                } else {
+                                                    Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text("Hapus", fontWeight = FontWeight.SemiBold)
+                                                }
+                                            }
+                                        }
+
                                         Surface(
                                             shape = RoundedCornerShape(16.dp),
                                             color = MaterialTheme.colorScheme.surface,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Text(
-                                                text = "Ini adalah barang donasi milik Anda. Setelah ada penerima yang mengajukan klaim, tombol konfirmasi akan muncul di sini.",
+                                                text = "Ini adalah barang donasi milik Anda. Anda dapat mengedit atau menghapus barang ini sebelum ada penerima yang mengajukan klaim.",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.padding(14.dp)
@@ -598,6 +676,19 @@ fun ItemDetailScreen(
                                                 Spacer(Modifier.width(8.dp))
                                                 Text("Tolak / Batalkan Klaim")
                                             }
+
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = MaterialTheme.colorScheme.surface,
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    text = "Untuk mengedit atau menghapus barang, batalkan pengajuan klaim terlebih dahulu.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(12.dp)
+                                                )
+                                            }
                                         }
 
                                         isCurrentClaimer -> {
@@ -637,6 +728,62 @@ fun ItemDetailScreen(
                         }
 
                         Spacer(Modifier.height(12.dp))
+                    }
+
+                    if (showEditDialog && isOwnItem) {
+                        EditDonationItemDialog(
+                            item = currentItem,
+                            onDismiss = { showEditDialog = false },
+                            onUpdated = { updatedItem ->
+                                item = updatedItem
+                                showEditDialog = false
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("Perubahan barang berhasil disimpan.")
+                                }
+                            },
+                            onError = { errMsg ->
+                                scope.launch { snackbarHostState.showSnackbar(errMsg) }
+                            }
+                        )
+                    }
+
+                    if (showDeleteDialog && isOwnItem) {
+                        AlertDialog(
+                            onDismissRequest = { if (!isDeletingItem) showDeleteDialog = false },
+                            title = { Text("Hapus Barang Donasi?", fontWeight = FontWeight.Bold) },
+                            text = {
+                                Text("Barang \"${currentItem.title}\" beserta ruang obrolan terkait akan dihapus permanen dan tidak dapat dikembalikan.")
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        showDeleteDialog = false
+                                        scope.launch {
+                                            isDeletingItem = true
+                                            try {
+                                                ItemRepository.deleteItem(currentItem)
+                                                onBack()
+                                            } catch (e: Exception) {
+                                                snackbarHostState.showSnackbar(
+                                                    formatFriendlyError(e, "Gagal menghapus barang donasi.")
+                                                )
+                                            } finally {
+                                                isDeletingItem = false
+                                            }
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                                ) {
+                                    Text("Ya, Hapus")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showDeleteDialog = false }) {
+                                    Text("Batal")
+                                }
+                            }
+                        )
                     }
 
                     activeDialog?.let { action ->
@@ -849,4 +996,303 @@ private fun VerificationStepRow(
             )
         }
     }
+}
+
+@Composable
+private fun EditDonationItemDialog(
+    item: Item,
+    onDismiss: () -> Unit,
+    onUpdated: (Item) -> Unit,
+    onError: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val locationService = remember(context) { LocationService(context) }
+
+    var title by rememberSaveable(item.id) { mutableStateOf(item.title) }
+    var description by rememberSaveable(item.id) { mutableStateOf(item.description.orEmpty()) }
+    var category by rememberSaveable(item.id) {
+        mutableStateOf(
+            Item.CATEGORIES.firstOrNull { it.equals(item.category, ignoreCase = true) }
+                ?: Item.CATEGORIES.first()
+        )
+    }
+    var newPhotoPath by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
+    var newPhotoUriString by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
+    var pendingCameraPath by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
+    var newPlace by remember { mutableStateOf<PlaceInfo?>(null) }
+    var isFetchingLocation by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
+    var savingStage by remember { mutableStateOf("") }
+    var inlineError by remember { mutableStateOf<String?>(null) }
+
+    val newPhotoFile = newPhotoPath?.let { File(it) }
+    val newPhotoUri = newPhotoUriString?.let { Uri.parse(it) }
+    val previewModel: Any = newPhotoFile ?: newPhotoUri ?: item.photoUrl
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { ok ->
+        if (ok && pendingCameraPath != null) {
+            newPhotoPath = pendingCameraPath
+            newPhotoUriString = null
+        }
+    }
+    val galleryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            newPhotoUriString = uri.toString()
+            newPhotoPath = null
+        }
+    }
+
+    fun takePhoto() {
+        val file = File(context.cacheDir, "edit_donasi_${System.currentTimeMillis()}.jpg")
+        pendingCameraPath = file.absolutePath
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        cameraLauncher.launch(uri)
+    }
+
+    fun refreshLocation() {
+        scope.launch {
+            isFetchingLocation = true
+            inlineError = null
+            try {
+                newPlace = locationService.getCurrentPlace()
+            } catch (e: Exception) {
+                inlineError = formatFriendlyError(e, "Gagal mengambil lokasi GPS.")
+            } finally {
+                isFetchingLocation = false
+            }
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        if (result.values.any { it }) {
+            refreshLocation()
+        } else {
+            inlineError = "Izin lokasi ditolak."
+        }
+    }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = MaterialTheme.colorScheme.onBackground,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+        focusedContainerColor = MaterialTheme.colorScheme.surface,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surface
+    )
+
+    AlertDialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        title = { Text("Edit Barang Donasi", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(165.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    AsyncImage(
+                        model = previewModel,
+                        contentDescription = "Foto barang",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { takePhoto() },
+                        enabled = !isSaving,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Kamera")
+                    }
+                    OutlinedButton(
+                        onClick = { galleryLauncher.launch("image/*") },
+                        enabled = !isSaving,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Galeri")
+                    }
+                }
+
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Nama barang") },
+                    singleLine = true,
+                    enabled = !isSaving,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Kategori",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Item.CATEGORIES.forEach { cat ->
+                            val selected = category == cat
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(enabled = !isSaving) { category = cat }
+                            ) {
+                                Text(
+                                    text = cat,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Deskripsi kondisi") },
+                    minLines = 3,
+                    enabled = !isSaving,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Lokasi: ${newPlace?.label?.ifBlank { "Koordinat GPS diperbarui" } ?: item.areaLabel}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            if (locationService.hasLocationPermission()) {
+                                refreshLocation()
+                            } else {
+                                locationPermissionLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
+                                )
+                            }
+                        },
+                        enabled = !isSaving && !isFetchingLocation,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isFetchingLocation) {
+                            CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Mendeteksi lokasi...")
+                        } else {
+                            Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Perbarui Lokasi GPS (Opsional)")
+                        }
+                    }
+                }
+
+                if (!inlineError.isNullOrBlank()) {
+                    Text(
+                        text = inlineError!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isSaving && title.isNotBlank(),
+                shape = RoundedCornerShape(999.dp),
+                onClick = {
+                    scope.launch {
+                        isSaving = true
+                        inlineError = null
+                        try {
+                            val newPhotoBytes = if (newPhotoFile != null || newPhotoUri != null) {
+                                savingStage = "Memproses foto..."
+                                withContext(Dispatchers.Default) {
+                                    when {
+                                        newPhotoFile != null -> ImageUtils.compress(newPhotoFile)
+                                        newPhotoUri != null -> ImageUtils.compressUri(context, newPhotoUri)
+                                        else -> null
+                                    }
+                                }
+                            } else {
+                                null
+                            }
+
+                            val updated = ItemRepository.updateItem(
+                                existingItem = item,
+                                title = title,
+                                description = description,
+                                category = category,
+                                newPhotoBytes = newPhotoBytes,
+                                newPlace = newPlace,
+                                onStageChange = { stage -> savingStage = stage }
+                            )
+                            onUpdated(updated)
+                        } catch (e: Exception) {
+                            val msg = formatFriendlyError(e, "Gagal menyimpan perubahan barang.")
+                            inlineError = msg
+                            onError(msg)
+                        } finally {
+                            isSaving = false
+                            savingStage = ""
+                        }
+                    }
+                }
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(savingStage.ifBlank { "Menyimpan..." })
+                } else {
+                    Text("Simpan Perubahan")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isSaving) {
+                Text("Batal")
+            }
+        }
+    )
 }

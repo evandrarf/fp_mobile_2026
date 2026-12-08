@@ -5,6 +5,28 @@ struct VisionAnalysis: Sendable {
     let category: String?
     let tags: String
     let visualDetails: String
+    let suggestedTitle: String
+    let suggestedDescription: String
+    let conditionHint: String
+
+    var bestTitle: String {
+        let raw = suggestedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = raw.isEmpty ? itemName.trimmingCharacters(in: .whitespacesAndNewlines) : raw
+        guard let first = base.first else { return "" }
+        return String(first).uppercased() + base.dropFirst()
+    }
+
+    var bestDescription: String {
+        let rawDesc = suggestedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+        let desc = rawDesc.isEmpty ? visualDetails.trimmingCharacters(in: .whitespacesAndNewlines) : rawDesc
+        let cond = conditionHint.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !desc.isEmpty && !cond.isEmpty && !desc.localizedCaseInsensitiveContains(cond) {
+            return "\(desc)\nPerkiraan kondisi: \(cond)"
+        }
+        if !desc.isEmpty { return desc }
+        if !cond.isEmpty { return "Perkiraan kondisi: \(cond)" }
+        return ""
+    }
 }
 
 struct SearchVectorQuery: Sendable {
@@ -36,7 +58,7 @@ enum GeminiEmbeddingService {
         let prompt = """
         Analisis foto barang ini untuk aplikasi berbagi barang bekas di Indonesia.
         Balas HANYA JSON valid tanpa markdown dengan format persis:
-        {"item":"nama jenis barang utama singkat bahasa Indonesia (contoh: kursi kayu, jaket denim, sepatu sneakers, headphone, buku, lampu meja, tas ransel, meja lipat)","category":"pilih SATU saja dari: Pakaian, Elektronik, Buku, Perabot, Lainnya","tags":"5 kata kunci bahasa Indonesia relevan dipisah koma","visual":"deskripsi singkat bentuk, warna, dan bahan"}
+        {"item":"nama jenis barang utama singkat bahasa Indonesia (contoh: kursi kayu, jaket denim, sepatu sneakers, headphone, buku, lampu meja, tas ransel, meja lipat)","title":"judul donasi singkat & jelas bahasa Indonesia maksimal 50 karakter (contoh: Jaket Denim Biru Lengan Panjang)","category":"pilih SATU saja dari: Pakaian, Elektronik, Buku, Perabot, Lainnya","condition":"taksiran kondisi singkat & jujur dari tampilan foto (contoh: Terlihat terawat dan layak pakai, atau Ada sedikit tanda pemakaian wajar)","description":"deskripsi informatif 1-2 kalimat bahasa Indonesia mencakup bentuk, warna, bahan, dan kegunaan barang untuk calon penerima","tags":"5 kata kunci bahasa Indonesia relevan dipisah koma","visual":"deskripsi singkat bentuk, warna, dan bahan"}
         """
 
         let payload: [String: Any] = [
@@ -80,10 +102,11 @@ enum GeminiEmbeddingService {
         imageData: Data?,
         title: String,
         category: String,
-        description: String?
+        description: String?,
+        precomputedVision: VisionAnalysis? = nil
     ) async throws -> [Float] {
-        var vision: VisionAnalysis?
-        if let imageData {
+        var vision: VisionAnalysis? = precomputedVision
+        if vision == nil, let imageData {
             vision = try? await analyzeImage(imageData)
         }
         var parts: [String] = []
@@ -246,7 +269,18 @@ enum GeminiEmbeddingService {
         let validCat = Item.categories.first { $0.caseInsensitiveCompare(rawCat) == .orderedSame }
         let tags = (parsed["tags"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let visual = (parsed["visual"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return VisionAnalysis(itemName: itemName, category: validCat, tags: tags, visualDetails: visual)
+        let suggestedTitle = (parsed["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let suggestedDesc = (parsed["description"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let conditionHint = (parsed["condition"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return VisionAnalysis(
+            itemName: itemName,
+            category: validCat,
+            tags: tags,
+            visualDetails: visual,
+            suggestedTitle: suggestedTitle,
+            suggestedDescription: suggestedDesc,
+            conditionHint: conditionHint
+        )
     }
 
     private static func mapApiError(status: Int, data: Data) -> String {

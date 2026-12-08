@@ -98,4 +98,6 @@ dependencies {
 
     implementation(platform("com.google.firebase:firebase-bom:33.10.0"))
     implementation("com.google.firebase:firebase-messaging")
+
+    implementation("androidx.biometric:biometric:1.1.0")
 }

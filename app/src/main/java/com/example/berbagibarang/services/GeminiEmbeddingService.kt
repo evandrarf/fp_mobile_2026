@@ -31,8 +31,32 @@ data class VisionAnalysis(
     val itemName: String,
     val category: String?,
     val tags: String,
-    val visualDetails: String
-)
+    val visualDetails: String,
+    val suggestedTitle: String = "",
+    val suggestedDescription: String = "",
+    val conditionHint: String = ""
+) {
+    /** Judul donasi siap pakai untuk auto-fill form. */
+    fun bestTitle(): String {
+        val raw = suggestedTitle.trim().ifBlank { itemName.trim() }
+        return raw.replaceFirstChar { ch ->
+            if (ch.isLowerCase()) ch.titlecase(Locale.forLanguageTag("id-ID")) else ch.toString()
+        }
+    }
+
+    /** Deskripsi lengkap + saran kondisi siap pakai untuk auto-fill form. */
+    fun bestDescription(): String {
+        val desc = suggestedDescription.trim().ifBlank { visualDetails.trim() }
+        val cond = conditionHint.trim()
+        return when {
+            desc.isNotBlank() && cond.isNotBlank() && !desc.contains(cond, ignoreCase = true) ->
+                "$desc\nPerkiraan kondisi: $cond"
+            desc.isNotBlank() -> desc
+            cond.isNotBlank() -> "Perkiraan kondisi: $cond"
+            else -> ""
+        }
+    }
+}
 
 data class SearchVectorQuery(
     val vector: List<Float>,
@@ -100,7 +124,7 @@ object GeminiEmbeddingService {
         val prompt = """
             Analisis foto barang ini untuk aplikasi berbagi barang bekas di Indonesia.
             Balas HANYA JSON valid tanpa markdown dengan format persis:
-            {"item":"nama jenis barang utama singkat bahasa Indonesia (contoh: kursi kayu, jaket denim, sepatu sneakers, headphone, buku, lampu meja, tas ransel, meja lipat)","category":"pilih SATU saja dari: Pakaian, Elektronik, Buku, Perabot, Lainnya","tags":"5 kata kunci bahasa Indonesia relevan dipisah koma","visual":"deskripsi singkat bentuk, warna, dan bahan"}
+            {"item":"nama jenis barang utama singkat bahasa Indonesia (contoh: kursi kayu, jaket denim, sepatu sneakers, headphone, buku, lampu meja, tas ransel, meja lipat)","title":"judul donasi singkat & jelas bahasa Indonesia maksimal 50 karakter (contoh: Jaket Denim Biru Lengan Panjang)","category":"pilih SATU saja dari: Pakaian, Elektronik, Buku, Perabot, Lainnya","condition":"taksiran kondisi singkat & jujur dari tampilan foto (contoh: Terlihat terawat dan layak pakai, atau Ada sedikit tanda pemakaian wajar)","description":"deskripsi informatif 1-2 kalimat bahasa Indonesia mencakup bentuk, warna, bahan, dan kegunaan barang untuk calon penerima","tags":"5 kata kunci bahasa Indonesia relevan dipisah koma","visual":"deskripsi singkat bentuk, warna, dan bahan"}
         """.trimIndent()
 
         var lastError: Exception? = null
@@ -151,14 +175,16 @@ object GeminiEmbeddingService {
 
     /**
      * Membuat representasi pencarian untuk barang donasi yang akan disimpan di database.
+     * Jika [precomputedVision] sudah tersedia (mis. dari AI Auto-Fill), tidak perlu memanggil Vision API ulang.
      */
     suspend fun embedDonationItem(
         imageBytes: ByteArray?,
         title: String,
         category: String,
-        description: String?
+        description: String?,
+        precomputedVision: VisionAnalysis? = null
     ): List<Float> {
-        val vision = imageBytes?.let { bytes ->
+        val vision = precomputedVision ?: imageBytes?.let { bytes ->
             runCatching { analyzeImage(bytes) }.getOrNull()
         }
 
@@ -378,12 +404,18 @@ object GeminiEmbeddingService {
         val validCategory = Item.CATEGORIES.firstOrNull { it.equals(rawCategory, ignoreCase = true) }
         val tags = parsed["tags"]?.jsonPrimitive?.content?.trim().orEmpty()
         val visual = parsed["visual"]?.jsonPrimitive?.content?.trim().orEmpty()
+        val suggestedTitle = parsed["title"]?.jsonPrimitive?.content?.trim().orEmpty()
+        val suggestedDesc = parsed["description"]?.jsonPrimitive?.content?.trim().orEmpty()
+        val conditionHint = parsed["condition"]?.jsonPrimitive?.content?.trim().orEmpty()
 
         return VisionAnalysis(
             itemName = itemName,
             category = validCategory,
             tags = tags,
-            visualDetails = visual
+            visualDetails = visual,
+            suggestedTitle = suggestedTitle,
+            suggestedDescription = suggestedDesc,
+            conditionHint = conditionHint
         )
     }
 
