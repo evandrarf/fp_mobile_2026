@@ -46,6 +46,8 @@
 	<string>BerbagiBarang menggunakan Face ID / Touch ID untuk melindungi akses ke akun, obrolan, dan donasi Anda.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>BerbagiBarang membutuhkan lokasi GPS untuk menampilkan barang donasi di sekitarmu dan menandai lokasi pengambilan.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>BerbagiBarang membutuhkan akses mikrofon untuk merekam dan mengirim pesan suara (voice note) di ruang obrolan.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>BerbagiBarang membutuhkan akses galeri untuk memilih foto barang donasi, pencarian visual, dan wishlist.</string>
 	<key>SUPABASE_ANON_KEY</key>

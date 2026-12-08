@@ -1,5 +1,7 @@
 package com.example.berbagibarang.ui.chat
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,8 +38,12 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -49,6 +55,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -65,6 +72,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,6 +90,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import coil3.compose.AsyncImage
 import com.example.berbagibarang.core.supabase
@@ -89,10 +99,16 @@ import com.example.berbagibarang.data.ChatRepository
 import com.example.berbagibarang.data.ChatRoom
 import com.example.berbagibarang.services.ImageUtils
 import com.example.berbagibarang.services.NotificationHelper
+import com.example.berbagibarang.services.VoiceNotePlayer
+import com.example.berbagibarang.services.VoiceNoteRecorder
+import com.example.berbagibarang.services.VoicePlaybackState
+import com.example.berbagibarang.services.formatAudioDuration
 import com.example.berbagibarang.ui.components.FriendlyErrorCard
 import com.example.berbagibarang.ui.components.StatusAvailableDot
+import com.example.berbagibarang.ui.components.UnreadRed
 import com.example.berbagibarang.ui.components.formatFriendlyError
 import com.example.berbagibarang.ui.components.formatIsoDateIndonesian
+import com.example.berbagibarang.ui.theme.BrandGreen
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.channel
@@ -171,6 +187,70 @@ fun ChatRoomScreen(
     var showDeleteRoomDialog by remember { mutableStateOf(false) }
     var messageToDelete by remember { mutableStateOf<ChatMessage?>(null) }
 
+    // Voice Note Recorder & Audio Player
+    val voiceRecorder = remember(context) { VoiceNoteRecorder(context) }
+    val voicePlayer = remember { VoiceNotePlayer() }
+    val playbackState by voicePlayer.state.collectAsState()
+    var isRecording by remember { mutableStateOf(false) }
+    var recordingSec by remember { mutableIntStateOf(0) }
+    var micAmplitude by remember { mutableFloatStateOf(0.15f) }
+
+    fun startVoiceRecording() {
+        if (isSending || isRecording) return
+        voicePlayer.stop()
+        runCatching {
+            voiceRecorder.start()
+            isRecording = true
+            recordingSec = 0
+            micAmplitude = 0.15f
+        }.onFailure { err ->
+            isRecording = false
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    formatFriendlyError(err, "Gagal mengakses mikrofon perangkat.")
+                )
+            }
+        }
+    }
+
+    fun cancelVoiceRecording() {
+        voiceRecorder.cancel()
+        isRecording = false
+        recordingSec = 0
+        micAmplitude = 0.15f
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startVoiceRecording()
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar("Izin mikrofon diperlukan untuk merekam pesan suara.")
+            }
+        }
+    }
+
+    fun requestOrStartVoiceRecording() {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            startVoiceRecording()
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            voiceRecorder.cancel()
+            voicePlayer.stop()
+        }
+    }
+
     val channel = remember(roomId) {
         supabase.channel("chat-room-$roomId-${System.currentTimeMillis()}")
     }
@@ -241,6 +321,48 @@ fun ChatRoomScreen(
             } finally {
                 isSending = false
             }
+        }
+    }
+
+    fun finishAndSendVoiceNote() {
+        if (!isRecording || isSending) return
+        isRecording = false
+        scope.launch {
+            isSending = true
+            try {
+                val recorded = withContext(Dispatchers.IO) { voiceRecorder.stopAndRead() }
+                recordingSec = 0
+                micAmplitude = 0.15f
+                if (recorded == null) {
+                    snackbarHostState.showSnackbar("Rekaman terlalu singkat. Tahan bicara minimal 1 detik.")
+                    return@launch
+                }
+                val sent = ChatRepository.sendMessage(
+                    roomId = roomId,
+                    content = "",
+                    audioBytes = recorded.bytes,
+                    audioDurationSec = recorded.durationSec
+                )
+                appendMessageUnique(sent)
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar(formatFriendlyError(e, "Gagal mengirim pesan suara."))
+            } finally {
+                isSending = false
+            }
+        }
+    }
+
+    // Timer & live amplitude meter saat merekam voice note (maks 60 detik)
+    LaunchedEffect(isRecording) {
+        if (!isRecording) return@LaunchedEffect
+        while (isActive && isRecording) {
+            recordingSec = voiceRecorder.elapsedSeconds()
+            micAmplitude = voiceRecorder.normalizedAmplitude()
+            if (recordingSec >= 60) {
+                finishAndSendVoiceNote()
+                break
+            }
+            delay(120)
         }
     }
 
@@ -469,97 +591,196 @@ fun ChatRoomScreen(
                         }
                     }
 
-                    val canSend = (draftText.isNotBlank() || selectedPhotoModel != null) && !isSending
+                    val hasDraftOrPhoto = draftText.isNotBlank() || selectedPhotoModel != null
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box {
-                            IconButton(
-                                onClick = { showAttachMenu = true },
-                                enabled = !isSending
-                            ) {
+                    if (isRecording) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            IconButton(onClick = { cancelVoiceRecording() }) {
                                 Icon(
-                                    imageVector = Icons.Default.AddPhotoAlternate,
-                                    contentDescription = "Kirim foto",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = "Batalkan rekaman",
+                                    tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
-                            DropdownMenu(
-                                expanded = showAttachMenu,
-                                onDismissRequest = { showAttachMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Ambil dari Kamera") },
-                                    leadingIcon = { Icon(Icons.Default.PhotoCamera, contentDescription = null) },
-                                    onClick = {
-                                        showAttachMenu = false
-                                        launchCamera()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Pilih dari Galeri") },
-                                    leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
-                                    onClick = {
-                                        showAttachMenu = false
-                                        galleryLauncher.launch("image/*")
-                                    }
-                                )
-                            }
-                        }
 
-                        TextField(
-                            value = draftText,
-                            onValueChange = { draftText = it },
-                            placeholder = {
-                                Text(
-                                    if (selectedPhotoModel != null) "Tulis keterangan foto..."
-                                    else "Tulis pesan..."
-                                )
-                            },
-                            maxLines = 4,
-                            shape = RoundedCornerShape(22.dp),
-                            colors = TextFieldDefaults.colors(
-                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        Surface(
-                            shape = CircleShape,
-                            color = if (canSend) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                            modifier = Modifier.size(46.dp)
-                        ) {
-                            IconButton(
-                                onClick = { send(draftText, includeAttachment = true) },
-                                enabled = canSend
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                if (isSending) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(UnreadRed)
                                     )
-                                } else {
+                                    Text(
+                                        text = formatAudioDuration(recordingSec),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    // Live equalizer bars mengikuti amplitudo mikrofon
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        val factors = listOf(0.45f, 0.85f, 0.65f, 1.0f, 0.72f, 0.9f, 0.5f, 0.8f, 0.6f, 0.95f)
+                                        factors.forEach { f ->
+                                            val h = (6f + 18f * (micAmplitude * f).coerceIn(0.1f, 1f)).dp
+                                            Box(
+                                                modifier = Modifier
+                                                    .width(3.dp)
+                                                    .height(h)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(UnreadRed)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "Merekam",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = CircleShape,
+                                color = BrandGreen,
+                                modifier = Modifier.size(46.dp)
+                            ) {
+                                IconButton(
+                                    onClick = { finishAndSendVoiceNote() },
+                                    enabled = !isSending
+                                ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Send,
-                                        contentDescription = "Kirim pesan",
-                                        tint = if (canSend) MaterialTheme.colorScheme.onPrimary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        contentDescription = "Kirim pesan suara",
+                                        tint = Color.White,
                                         modifier = Modifier.size(20.dp)
                                     )
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box {
+                                IconButton(
+                                    onClick = { showAttachMenu = true },
+                                    enabled = !isSending
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AddPhotoAlternate,
+                                        contentDescription = "Kirim foto",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showAttachMenu,
+                                    onDismissRequest = { showAttachMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Ambil dari Kamera") },
+                                        leadingIcon = { Icon(Icons.Default.PhotoCamera, contentDescription = null) },
+                                        onClick = {
+                                            showAttachMenu = false
+                                            launchCamera()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Pilih dari Galeri") },
+                                        leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
+                                        onClick = {
+                                            showAttachMenu = false
+                                            galleryLauncher.launch("image/*")
+                                        }
+                                    )
+                                }
+                            }
+
+                            TextField(
+                                value = draftText,
+                                onValueChange = { draftText = it },
+                                placeholder = {
+                                    Text(
+                                        if (selectedPhotoModel != null) "Tulis keterangan foto..."
+                                        else "Tulis pesan..."
+                                    )
+                                },
+                                maxLines = 4,
+                                shape = RoundedCornerShape(22.dp),
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            Surface(
+                                shape = CircleShape,
+                                color = if (hasDraftOrPhoto) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    BrandGreen
+                                },
+                                modifier = Modifier.size(46.dp)
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        if (hasDraftOrPhoto) {
+                                            send(draftText, includeAttachment = true)
+                                        } else {
+                                            requestOrStartVoiceRecording()
+                                        }
+                                    },
+                                    enabled = !isSending
+                                ) {
+                                    if (isSending) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color.White
+                                        )
+                                    } else if (hasDraftOrPhoto) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Send,
+                                            contentDescription = "Kirim pesan",
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Default.Mic,
+                                            contentDescription = "Rekam pesan suara",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -636,6 +857,16 @@ fun ChatRoomScreen(
                         ChatBubble(
                             message = msg,
                             isMe = isMe,
+                            playbackState = playbackState,
+                            onToggleVoicePlay = { audioUrl ->
+                                voicePlayer.togglePlay(
+                                    messageId = msg.id,
+                                    audioUrl = audioUrl,
+                                    onError = { err ->
+                                        scope.launch { snackbarHostState.showSnackbar(err) }
+                                    }
+                                )
+                            },
                             onImageClick = { url -> fullscreenPhotoUrl = url },
                             onLongClick = {
                                 if (isMe) messageToDelete = msg
@@ -681,7 +912,11 @@ fun ChatRoomScreen(
     }
 
     messageToDelete?.let { targetMsg ->
-        val deletePreview = targetMsg.content.ifBlank { "Foto" }
+        val deletePreview = when {
+            !targetMsg.audioUrl.isNullOrBlank() -> "Pesan suara"
+            targetMsg.content.isNotBlank() -> targetMsg.content
+            else -> "Foto"
+        }
         AlertDialog(
             onDismissRequest = { messageToDelete = null },
             title = { Text("Hapus Pesan?") },
@@ -760,11 +995,22 @@ fun ChatRoomScreen(
 private fun ChatBubble(
     message: ChatMessage,
     isMe: Boolean,
+    playbackState: VoicePlaybackState,
+    onToggleVoicePlay: (String) -> Unit,
     onImageClick: (String) -> Unit,
     onLongClick: () -> Unit
 ) {
     val timeText = formatIsoDateIndonesian(message.createdAt)?.substringAfter(", ")
     val imageUrl = message.imageUrl?.takeIf { it.isNotBlank() }
+    val audioUrl = message.audioUrl?.takeIf { it.isNotBlank() }
+    val isThisPlaying = playbackState.activeMessageId == message.id && playbackState.isPlaying
+    val isThisBuffering = playbackState.activeMessageId == message.id && playbackState.isBuffering
+    val activeProgress = if (playbackState.activeMessageId == message.id) playbackState.progress else 0f
+    val displayDuration = if (playbackState.activeMessageId == message.id && playbackState.isPlaying) {
+        formatAudioDuration(playbackState.currentSec)
+    } else {
+        formatAudioDuration(message.audioDurationSec ?: 0)
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -795,7 +1041,12 @@ private fun ChatBubble(
                 .widthIn(max = 290.dp)
                 .clip(bubbleShape)
                 .combinedClickable(
-                    onClick = { if (imageUrl != null) onImageClick(imageUrl) },
+                    onClick = {
+                        when {
+                            imageUrl != null -> onImageClick(imageUrl)
+                            audioUrl != null -> onToggleVoicePlay(audioUrl)
+                        }
+                    },
                     onLongClick = onLongClick
                 )
         ) {
@@ -810,6 +1061,90 @@ private fun ChatBubble(
                             .height(190.dp)
                             .clip(RoundedCornerShape(14.dp))
                     )
+                }
+                if (audioUrl != null) {
+                    val primaryFg = if (isMe) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                    val trackColor = if (isMe) {
+                        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.28f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    }
+                    Row(
+                        modifier = Modifier
+                            .width(228.dp)
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isMe) Color.White.copy(alpha = 0.2f) else BrandGreen,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable { onToggleVoicePlay(audioUrl) }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (isThisBuffering) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color.White
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (isThisPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = if (isThisPlaying) "Jeda pesan suara" else "Putar pesan suara",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            LinearProgressIndicator(
+                                progress = { activeProgress },
+                                color = if (isMe) Color.White else BrandGreen,
+                                trackColor = trackColor,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.GraphicEq,
+                                        contentDescription = null,
+                                        tint = primaryFg.copy(alpha = 0.8f),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "Pesan suara",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = primaryFg.copy(alpha = 0.85f)
+                                    )
+                                }
+                                Text(
+                                    text = displayDuration,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = primaryFg
+                                )
+                            }
+                        }
+                    }
                 }
                 if (message.content.isNotBlank()) {
                     Text(

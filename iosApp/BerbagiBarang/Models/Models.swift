@@ -291,6 +291,8 @@ struct NewChatMessage: Encodable, Sendable {
     let senderName: String?
     let content: String
     let imageUrl: String?
+    let audioUrl: String?
+    let audioDurationSec: Int?
 
     enum CodingKeys: String, CodingKey {
         case content
@@ -298,6 +300,8 @@ struct NewChatMessage: Encodable, Sendable {
         case senderId = "sender_id"
         case senderName = "sender_name"
         case imageUrl = "image_url"
+        case audioUrl = "audio_url"
+        case audioDurationSec = "audio_duration_sec"
     }
 }
 
@@ -308,6 +312,8 @@ struct ChatMessage: Codable, Identifiable, Hashable, Sendable {
     let senderName: String?
     let content: String
     let imageUrl: String?
+    let audioUrl: String?
+    let audioDurationSec: Int?
     let isRead: Bool
     let createdAt: String?
 
@@ -317,6 +323,8 @@ struct ChatMessage: Codable, Identifiable, Hashable, Sendable {
         case senderId = "sender_id"
         case senderName = "sender_name"
         case imageUrl = "image_url"
+        case audioUrl = "audio_url"
+        case audioDurationSec = "audio_duration_sec"
         case isRead = "is_read"
         case createdAt = "created_at"
     }
@@ -329,6 +337,8 @@ struct ChatMessage: Codable, Identifiable, Hashable, Sendable {
         senderName = try c.decodeIfPresent(String.self, forKey: .senderName)
         content = try c.decode(String.self, forKey: .content)
         imageUrl = try c.decodeIfPresent(String.self, forKey: .imageUrl)
+        audioUrl = try c.decodeIfPresent(String.self, forKey: .audioUrl)
+        audioDurationSec = try c.decodeIfPresent(Int.self, forKey: .audioDurationSec)
         isRead = try c.decodeIfPresent(Bool.self, forKey: .isRead) ?? false
         createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt)
     }

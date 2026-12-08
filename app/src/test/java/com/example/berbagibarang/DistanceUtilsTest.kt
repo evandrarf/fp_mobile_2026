@@ -2,10 +2,15 @@ package com.example.berbagibarang
 
 import com.example.berbagibarang.data.Item
 import com.example.berbagibarang.data.ItemRepository
+import com.example.berbagibarang.services.AmbientLightLevel
 import com.example.berbagibarang.services.DepthSensorManager
 import com.example.berbagibarang.services.DimensionMeasurement
 import com.example.berbagibarang.services.DistanceUtils
 import com.example.berbagibarang.services.ExternalIntentHelper
+import com.example.berbagibarang.services.LightSensorManager
+import com.example.berbagibarang.services.PhotoBrightnessLevel
+import com.example.berbagibarang.services.PhotoBrightnessReport
+import com.example.berbagibarang.services.formatAudioDuration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -94,5 +99,27 @@ class DistanceUtilsTest {
             "Kursi kayu kokoh.\nPerkiraan dimensi (Depth/ToF): 65 × 45 × 80 cm (P×L×T)",
             merged
         )
+    }
+
+    @Test
+    fun lightSensorManager_classifiesLuxAndPhotoLuminance() {
+        assertEquals(AmbientLightLevel.DARK, LightSensorManager.classifyLux(12f))
+        assertEquals(AmbientLightLevel.MODERATE, LightSensorManager.classifyLux(80f))
+        assertEquals(AmbientLightLevel.BRIGHT, LightSensorManager.classifyLux(300f))
+
+        assertEquals(PhotoBrightnessLevel.TOO_DARK, LightSensorManager.classifyLuminance(35.0))
+        assertEquals(PhotoBrightnessLevel.SLIGHTLY_DIM, LightSensorManager.classifyLuminance(80.0))
+        assertEquals(PhotoBrightnessLevel.GOOD, LightSensorManager.classifyLuminance(150.0))
+
+        assertEquals(0.0, LightSensorManager.perceptualLuminance(0, 0, 0), 0.01)
+        assertEquals(255.0, LightSensorManager.perceptualLuminance(255, 255, 255), 0.01)
+
+        val darkReport = PhotoBrightnessReport(averageLuminance = 51.0, level = PhotoBrightnessLevel.TOO_DARK)
+        assertTrue(darkReport.shouldWarn)
+        assertEquals(20, darkReport.brightnessPercent)
+
+        assertEquals("0:00", formatAudioDuration(0))
+        assertEquals("0:07", formatAudioDuration(7))
+        assertEquals("1:05", formatAudioDuration(65))
     }
 }

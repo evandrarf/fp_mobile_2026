@@ -109,17 +109,30 @@ object ChatRepository {
     suspend fun sendMessage(
         roomId: String,
         content: String,
-        imageBytes: ByteArray? = null
+        imageBytes: ByteArray? = null,
+        audioBytes: ByteArray? = null,
+        audioDurationSec: Int? = null
     ): ChatMessage {
         val user = supabase.auth.currentUserOrNull()
             ?: throw IllegalStateException("Silakan masuk ke akun Anda terlebih dahulu.")
         val clean = content.trim()
-        require(clean.isNotEmpty() || imageBytes != null) { "Pesan atau foto tidak boleh kosong." }
+        require(clean.isNotEmpty() || imageBytes != null || audioBytes != null) {
+            "Pesan, foto, atau pesan suara tidak boleh kosong."
+        }
 
         val uploadedImageUrl = if (imageBytes != null) {
             val path = "chat/$roomId/${user.id}_${System.currentTimeMillis()}.jpg"
             val bucket = supabase.storage.from(BUCKET_PHOTOS)
             bucket.upload(path, imageBytes)
+            bucket.publicUrl(path)
+        } else {
+            null
+        }
+
+        val uploadedAudioUrl = if (audioBytes != null) {
+            val path = "chat/$roomId/voice_${user.id}_${System.currentTimeMillis()}.m4a"
+            val bucket = supabase.storage.from(BUCKET_PHOTOS)
+            bucket.upload(path, audioBytes)
             bucket.publicUrl(path)
         } else {
             null
@@ -132,7 +145,9 @@ object ChatRepository {
                     senderId = user.id,
                     senderName = currentUserDisplayName(),
                     content = clean,
-                    imageUrl = uploadedImageUrl
+                    imageUrl = uploadedImageUrl,
+                    audioUrl = uploadedAudioUrl,
+                    audioDurationSec = if (uploadedAudioUrl != null) audioDurationSec?.coerceAtLeast(1) else null
                 )
             ) {
                 select()

@@ -33,7 +33,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Straighten
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,6 +55,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,16 +78,22 @@ import com.example.berbagibarang.core.supabase
 import com.example.berbagibarang.data.Item
 import com.example.berbagibarang.data.NewItem
 import com.example.berbagibarang.data.VisualSearchRepository
+import com.example.berbagibarang.services.AmbientLightState
 import com.example.berbagibarang.services.DepthSensorManager
 import com.example.berbagibarang.services.DimensionMeasurement
 import com.example.berbagibarang.services.GeminiEmbeddingService
 import com.example.berbagibarang.services.ImageUtils
+import com.example.berbagibarang.services.LightSensorManager
 import com.example.berbagibarang.services.LocationService
+import com.example.berbagibarang.services.PhotoBrightnessLevel
+import com.example.berbagibarang.services.PhotoBrightnessReport
 import com.example.berbagibarang.services.PlaceInfo
 import com.example.berbagibarang.services.VisionAnalysis
 import com.example.berbagibarang.ui.components.formatFriendlyError
 import com.example.berbagibarang.ui.components.statusAvailableBg
 import com.example.berbagibarang.ui.components.statusAvailableFg
+import com.example.berbagibarang.ui.components.statusPendingBg
+import com.example.berbagibarang.ui.components.statusPendingFg
 import com.example.berbagibarang.ui.theme.BrandGreen
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
@@ -121,6 +132,35 @@ fun DonateScreen() {
     val depthCapability = remember(context) { DepthSensorManager.detectCapability(context) }
     var showDimensionDialog by remember { mutableStateOf(false) }
     var measuredDimension by remember { mutableStateOf<DimensionMeasurement?>(null) }
+
+    // Hardware Ambient Light Sensor (Sensor.TYPE_LIGHT) & Auto-Warning Foto Terlalu Gelap
+    var ambientLight by remember { mutableStateOf(AmbientLightState(hasSensor = false)) }
+    var photoBrightness by remember { mutableStateOf<PhotoBrightnessReport?>(null) }
+
+    DisposableEffect(context) {
+        val unregister = LightSensorManager.observeAmbientLight(context) { state ->
+            ambientLight = state
+        }
+        onDispose { unregister() }
+    }
+
+    LaunchedEffect(photoPath, photoUriString) {
+        val file = photoFile
+        val uri = photoUri
+        photoBrightness = if (file != null || uri != null) {
+            withContext(Dispatchers.Default) {
+                runCatching {
+                    when {
+                        file != null -> LightSensorManager.analyzePhotoFile(file)
+                        uri != null -> LightSensorManager.analyzePhotoUri(context, uri)
+                        else -> null
+                    }
+                }.getOrNull()
+            }
+        } else {
+            null
+        }
+    }
 
     fun toast(msg: String) { scope.launch { snackbar.showSnackbar(msg) } }
 
@@ -286,7 +326,7 @@ fun DonateScreen() {
 
                 toast(successMessage)
                 photoPath = null; photoUriString = null; place = null; title = ""; desc = ""
-                aiVisionResult = null; showAiBanner = false; measuredDimension = null
+                aiVisionResult = null; showAiBanner = false; measuredDimension = null; photoBrightness = null
             } catch (e: Exception) {
                 toast(formatFriendlyError(e, "Gagal mengunggah donasi."))
             } finally {
@@ -322,11 +362,88 @@ fun DonateScreen() {
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Text(
-                text = "Donasi",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Donasi",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+
+                if (ambientLight.hasSensor && ambientLight.lux != null) {
+                    val pillBg = if (ambientLight.isLowLight) statusPendingBg() else statusAvailableBg()
+                    val pillFg = if (ambientLight.isLowLight) statusPendingFg() else statusAvailableFg()
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = pillBg
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (ambientLight.isLowLight) {
+                                    Icons.Outlined.NightsStay
+                                } else {
+                                    Icons.Outlined.LightMode
+                                },
+                                contentDescription = null,
+                                tint = pillFg,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = ambientLight.statusLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = pillFg
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Auto-warning real-time dari Hardware Light Sensor saat pencahayaan sekitar redup (< 40 lux)
+            AnimatedVisibility(visible = ambientLight.hasSensor && ambientLight.isLowLight) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = statusPendingBg(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.NightsStay,
+                            contentDescription = null,
+                            tint = statusPendingFg(),
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(18.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Pencahayaan Sekitar Redup (${ambientLight.luxRounded ?: 0} lux)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = statusPendingFg()
+                            )
+                            Text(
+                                text = "Nyalakan lampu/flash atau pindah ke tempat lebih terang saat memotret agar kondisi barang & AI Auto-Fill lebih akurat.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = statusPendingFg()
+                            )
+                        }
+                    }
+                }
+            }
 
             // Photo Frame (langsung di atas canvas — tanpa card bersarang)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -391,6 +508,62 @@ fun DonateScreen() {
                         Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Galeri")
+                    }
+                }
+
+                // Auto-warning jika foto yang diambil/dipilih terdeteksi terlalu gelap atau agak redup
+                val brightnessReport = photoBrightness
+                AnimatedVisibility(visible = previewModel != null && brightnessReport?.shouldWarn == true) {
+                    if (brightnessReport != null) {
+                        val isTooDark = brightnessReport.level == PhotoBrightnessLevel.TOO_DARK
+                        val warnBg = if (isTooDark) MaterialTheme.colorScheme.errorContainer else statusPendingBg()
+                        val warnFg = if (isTooDark) MaterialTheme.colorScheme.onErrorContainer else statusPendingFg()
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = warnBg,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.WarningAmber,
+                                    contentDescription = null,
+                                    tint = warnFg,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = brightnessReport.warningTitle,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = warnFg
+                                    )
+                                    Text(
+                                        text = brightnessReport.warningMessage,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = warnFg
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { takePhoto() },
+                                    enabled = !loading && !isAutoFilling
+                                ) {
+                                    Text(
+                                        text = "Foto Ulang",
+                                        fontWeight = FontWeight.Bold,
+                                        color = warnFg
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

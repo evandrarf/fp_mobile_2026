@@ -232,7 +232,9 @@ final class NotificationService: NSObject, ObservableObject, UNUserNotificationC
 
         let cleanContent = message.content.trimmingCharacters(in: .whitespacesAndNewlines)
         let bodyText: String
-        if let img = message.imageUrl, !img.isEmpty {
+        if let audio = message.audioUrl, !audio.isEmpty {
+            bodyText = "🎤 Mengirim pesan suara"
+        } else if let img = message.imageUrl, !img.isEmpty {
             bodyText = cleanContent.isEmpty ? "📷 Mengirim foto" : "📷 \(cleanContent)"
         } else {
             bodyText = cleanContent

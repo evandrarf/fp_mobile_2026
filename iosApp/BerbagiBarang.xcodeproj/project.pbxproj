@@ -21,6 +21,8 @@
 		C1D2E3F405162738495A6B7C /* BiometricLockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F30415263748596A7B8C /* BiometricLockView.swift */; };
 		E1F2A3B4C5D60718293A4B5D /* LidarScannerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C4D5E61728394A5B6D /* LidarScannerManager.swift */; };
 		E2F3A4B5C6D708192A3B4C5E /* LidarMeasureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A3B4C5D6E718293A4B5C6E /* LidarMeasureView.swift */; };
+		E3F4A5B6C7D8091A2B3C4D5F /* LightMonitorService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A4B5C6D7E8192A3B4C5D6F /* LightMonitorService.swift */; };
+		E4F5A6B7C8D90A1B2C3D4E50 /* VoiceNoteManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A5B6C7D8E91A2B3C4D5E60 /* VoiceNoteManager.swift */; };
 		768E8D2442BA7247B7757BF2 /* SupabaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40D21859EB247B3812D415F6 /* SupabaseManager.swift */; };
 		7F39AC6CBC6CE832F2A0C62C /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D25F9D4AF8912BEECD447162 /* MapView.swift */; };
 		831ACBDF90495F1CEB17C1A5 /* LocationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 840B4EF8C8271EC95DF052C1 /* LocationManager.swift */; };
@@ -63,6 +65,8 @@
 		D1E2F30415263748596A7B8C /* BiometricLockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiometricLockView.swift; sourceTree = "<group>"; };
 		F1A2B3C4D5E61728394A5B6D /* LidarScannerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LidarScannerManager.swift; sourceTree = "<group>"; };
 		F2A3B4C5D6E718293A4B5C6E /* LidarMeasureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LidarMeasureView.swift; sourceTree = "<group>"; };
+		F3A4B5C6D7E8192A3B4C5D6F /* LightMonitorService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightMonitorService.swift; sourceTree = "<group>"; };
+		F4A5B6C7D8E91A2B3C4D5E60 /* VoiceNoteManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceNoteManager.swift; sourceTree = "<group>"; };
 		C24B85686A1B511BF5C8FD79 /* ChatListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatListView.swift; sourceTree = "<group>"; };
 		C8AB2CE079255EE207BD9707 /* ChatRoomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRoomView.swift; sourceTree = "<group>"; };
 		D25F9D4AF8912BEECD447162 /* MapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapView.swift; sourceTree = "<group>"; };
@@ -159,8 +163,10 @@
 				5391095C8E609E87E8889403 /* GeminiEmbeddingService.swift */,
 				125D4BACEDF3B455588A9F07 /* ImageProcessor.swift */,
 				F1A2B3C4D5E61728394A5B6D /* LidarScannerManager.swift */,
+				F3A4B5C6D7E8192A3B4C5D6F /* LightMonitorService.swift */,
 				840B4EF8C8271EC95DF052C1 /* LocationManager.swift */,
 				71196E48EDCE5E682408314B /* NotificationService.swift */,
+				F4A5B6C7D8E91A2B3C4D5E60 /* VoiceNoteManager.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -272,6 +278,8 @@
 				6F9AA001B4C3CC7AA5C3E6DF /* NotificationService.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* BiometricAuthManager.swift in Sources */,
 				E1F2A3B4C5D60718293A4B5D /* LidarScannerManager.swift in Sources */,
+				E3F4A5B6C7D8091A2B3C4D5F /* LightMonitorService.swift in Sources */,
+				E4F5A6B7C8D90A1B2C3D4E50 /* VoiceNoteManager.swift in Sources */,
 				3949E2BEC3F1C0290E7C3897 /* AuthView.swift in Sources */,
 				C1D2E3F405162738495A6B7C /* BiometricLockView.swift in Sources */,
 				E2F3A4B5C6D708192A3B4C5E /* LidarMeasureView.swift in Sources */,

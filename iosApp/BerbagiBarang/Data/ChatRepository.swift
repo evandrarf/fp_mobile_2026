@@ -107,13 +107,19 @@ enum ChatRepository {
             .value
     }
 
-    static func sendMessage(roomId: String, content: String, imageData: Data? = nil) async throws -> ChatMessage {
+    static func sendMessage(
+        roomId: String,
+        content: String,
+        imageData: Data? = nil,
+        audioData: Data? = nil,
+        audioDurationSec: Int? = nil
+    ) async throws -> ChatMessage {
         guard let uid = await currentUserId() else {
             throw NSError(domain: "ChatRepository", code: 401, userInfo: [NSLocalizedDescriptionKey: "Silakan masuk ke akun Anda terlebih dahulu."])
         }
         let clean = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty || imageData != nil else {
-            throw NSError(domain: "ChatRepository", code: 400, userInfo: [NSLocalizedDescriptionKey: "Pesan atau foto tidak boleh kosong."])
+        guard !clean.isEmpty || imageData != nil || audioData != nil else {
+            throw NSError(domain: "ChatRepository", code: 400, userInfo: [NSLocalizedDescriptionKey: "Pesan, foto, atau pesan suara tidak boleh kosong."])
         }
 
         var uploadedImageUrl: String? = nil
@@ -128,6 +134,18 @@ enum ChatRepository {
                 .absoluteString
         }
 
+        var uploadedAudioUrl: String? = nil
+        if let audioData {
+            let path = "chat/\(roomId)/voice_\(uid)_\(Int(Date().timeIntervalSince1970 * 1000)).m4a"
+            try await SupabaseManager.client.storage
+                .from(bucketPhotos)
+                .upload(path, data: audioData, options: FileOptions(contentType: "audio/mp4", upsert: false))
+            uploadedAudioUrl = try SupabaseManager.client.storage
+                .from(bucketPhotos)
+                .getPublicURL(path: path)
+                .absoluteString
+        }
+
         let name = await currentUserDisplayName()
         let rows: [ChatMessage] = try await SupabaseManager.client
             .from(tableMessages)
@@ -137,7 +155,9 @@ enum ChatRepository {
                     senderId: uid,
                     senderName: name,
                     content: clean,
-                    imageUrl: uploadedImageUrl
+                    imageUrl: uploadedImageUrl,
+                    audioUrl: uploadedAudioUrl,
+                    audioDurationSec: uploadedAudioUrl != nil ? max(1, audioDurationSec ?? 1) : nil
                 )
             )
             .select()

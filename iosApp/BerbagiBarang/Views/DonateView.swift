@@ -3,9 +3,11 @@ import SwiftUI
 
 struct DonateView: View {
     @ObservedObject private var locationManager = LocationManager.shared
+    @StateObject private var lightMonitor = LightMonitorService()
 
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var selectedImage: UIImage?
+    @State private var photoBrightness: PhotoBrightnessReport?
     @State private var showCamera = false
 
     @State private var title = ""
@@ -30,10 +32,46 @@ struct DonateView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Donasikan Barang")
-                        .font(AppFont.display(26))
-                        .foregroundStyle(AppColors.ink)
-                        .padding(.top, 8)
+                    HStack {
+                        Text("Donasikan Barang")
+                            .font(AppFont.display(26))
+                            .foregroundStyle(AppColors.ink)
+                        Spacer()
+                        HStack(spacing: 5) {
+                            Image(systemName: lightMonitor.isLowAmbientLight ? "moon.fill" : "sun.max.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text(lightMonitor.statusLabel)
+                                .font(AppFont.labelBold(11))
+                        }
+                        .foregroundStyle(lightMonitor.isLowAmbientLight ? AppColors.pendingFg : AppColors.availableFg)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            lightMonitor.isLowAmbientLight ? AppColors.pendingBg : AppColors.availableBg,
+                            in: Capsule()
+                        )
+                    }
+                    .padding(.top, 8)
+
+                    if lightMonitor.isLowAmbientLight {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "moon.fill")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(AppColors.pendingFg)
+                                .padding(.top, 2)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Pencahayaan Sekitar Redup")
+                                    .font(AppFont.labelBold(13))
+                                    .foregroundStyle(AppColors.pendingFg)
+                                Text("Nyalakan lampu/flash atau pindah ke area lebih terang saat memotret agar kondisi barang & AI Auto-Fill lebih akurat.")
+                                    .font(AppFont.caption(12))
+                                    .foregroundStyle(AppColors.pendingFg)
+                            }
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(AppColors.pendingBg, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
 
                     // Photo Area
                     VStack(spacing: 12) {
@@ -92,6 +130,43 @@ struct DonateView: View {
                             }
                             .disabled(isSubmitting || isAutoFilling)
                             .buttonStyle(.plain)
+                        }
+
+                        // Auto-warning foto terlalu gelap / agak redup
+                        if selectedImage != nil, let report = photoBrightness, report.shouldWarn {
+                            let isTooDark = report.level == .tooDark
+                            let fg = isTooDark ? AppColors.alertRed : AppColors.pendingFg
+                            let bg = isTooDark ? AppColors.alertRed.opacity(0.12) : AppColors.pendingBg
+
+                            HStack(alignment: .center, spacing: 10) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(fg)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(report.warningTitle)
+                                        .font(AppFont.labelBold(13))
+                                        .foregroundStyle(fg)
+                                    Text(report.warningMessage)
+                                        .font(AppFont.caption(12))
+                                        .foregroundStyle(fg)
+                                }
+
+                                Spacer(minLength: 4)
+
+                                Button {
+                                    showCamera = true
+                                } label: {
+                                    Text("Foto Ulang")
+                                        .font(AppFont.labelBold(12))
+                                        .foregroundStyle(fg)
+                                }
+                                .disabled(isSubmitting || isAutoFilling)
+                                .buttonStyle(.plain)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(bg, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
 
                         // Tombol AI Auto-Fill muncul begitu foto dipilih/dipotret
@@ -357,6 +432,7 @@ struct DonateView: View {
                 selectedImage = image
                 aiVisionResult = nil
                 showAiBanner = false
+                photoBrightness = LightMonitorService.analyzePhoto(image)
             }
         }
         .fullScreenCover(isPresented: $showLidarScanner) {
@@ -373,8 +449,12 @@ struct DonateView: View {
                     selectedImage = img
                     aiVisionResult = nil
                     showAiBanner = false
+                    photoBrightness = LightMonitorService.analyzePhoto(img)
                 }
             }
+        }
+        .onAppear {
+            lightMonitor.refresh()
         }
     }
 
@@ -476,6 +556,7 @@ struct DonateView: View {
             whatsapp = ""
             self.selectedImage = nil
             self.selectedPhotoItem = nil
+            self.photoBrightness = nil
             self.aiVisionResult = nil
             self.showAiBanner = false
             self.measuredDimensions = nil

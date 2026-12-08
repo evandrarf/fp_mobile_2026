@@ -117,6 +117,7 @@ object RealtimeNotificationManager {
             ?: "Pesan Baru"
 
         val bodyText = when {
+            !msg.audioUrl.isNullOrBlank() -> "🎤 Mengirim pesan suara"
             !msg.imageUrl.isNullOrBlank() && msg.content.isBlank() -> "📷 Mengirim foto"
             !msg.imageUrl.isNullOrBlank() -> "📷 ${msg.content.trim()}"
             else -> msg.content

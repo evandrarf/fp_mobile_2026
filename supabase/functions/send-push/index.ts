@@ -254,9 +254,12 @@ Deno.serve(async (req: Request) => {
       const senderId = String(record.sender_id ?? "");
       const content = String(record.content ?? "").trim();
       const imageUrl = String(record.image_url ?? "").trim();
-      const displayBody = imageUrl
-        ? (content ? `📷 ${content}` : "📷 Mengirim foto")
-        : content;
+      const audioUrl = String(record.audio_url ?? "").trim();
+      const displayBody = audioUrl
+        ? "🎤 Mengirim pesan suara"
+        : imageUrl
+          ? (content ? `📷 ${content}` : "📷 Mengirim foto")
+          : content;
 
       if (roomId && senderId && displayBody) {
         const { data: room } = await supabase

@@ -206,7 +206,9 @@ data class NewChatMessage(
     @SerialName("sender_id") val senderId: String,
     @SerialName("sender_name") val senderName: String? = null,
     val content: String,
-    @SerialName("image_url") val imageUrl: String? = null
+    @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("audio_url") val audioUrl: String? = null,
+    @SerialName("audio_duration_sec") val audioDurationSec: Int? = null
 )
 
 @Serializable
@@ -217,6 +219,8 @@ data class ChatMessage(
     @SerialName("sender_name") val senderName: String? = null,
     val content: String,
     @SerialName("image_url") val imageUrl: String? = null,
+    @SerialName("audio_url") val audioUrl: String? = null,
+    @SerialName("audio_duration_sec") val audioDurationSec: Int? = null,
     @SerialName("is_read") val isRead: Boolean = false,
     @SerialName("created_at") val createdAt: String? = null
 )

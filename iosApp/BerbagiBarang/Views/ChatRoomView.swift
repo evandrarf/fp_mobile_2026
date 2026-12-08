@@ -19,6 +19,7 @@ struct ChatRoomView: View {
     @State private var selectedImage: UIImage?
     @State private var showCamera = false
     @State private var showPhotoPicker = false
+    @StateObject private var voiceManager = VoiceNoteManager()
     @State private var fullscreenPhotoUrl: String?
     @State private var toastMessage: String?
 
@@ -156,62 +157,129 @@ struct ChatRoomView: View {
                         .padding(.top, 10)
                     }
 
-                    HStack(spacing: 10) {
-                        Menu {
+                    if voiceManager.isRecording {
+                        HStack(spacing: 10) {
                             Button {
-                                showCamera = true
+                                voiceManager.cancelRecording()
                             } label: {
-                                Label("Ambil dari Kamera", systemImage: "camera")
+                                Image(systemName: "trash")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(AppColors.alertRed)
+                                    .frame(width: 38, height: 38)
                             }
-                            Button {
-                                showPhotoPicker = true
-                            } label: {
-                                Label("Pilih dari Galeri", systemImage: "photo.on.rectangle")
-                            }
-                        } label: {
-                            Image(systemName: "photo.badge.plus")
-                                .font(.system(size: 20))
-                                .foregroundStyle(AppColors.mutedInk)
-                                .frame(width: 38, height: 38)
-                        }
-                        .disabled(isSending)
+                            .buttonStyle(.plain)
 
-                        TextField(
-                            selectedImage != nil ? "Tulis keterangan foto..." : "Tulis pesan...",
-                            text: $draftText,
-                            axis: .vertical
-                        )
-                        .font(AppFont.body(15))
-                        .foregroundStyle(AppColors.ink)
-                        .lineLimit(1...4)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(AppColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-
-                        let canSend = (!draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selectedImage != nil) && !isSending
-                        Button {
-                            let text = draftText
-                            draftText = ""
-                            Task { await sendMessage(text, includeAttachment: true) }
-                        } label: {
-                            ZStack {
+                            HStack(spacing: 10) {
                                 Circle()
-                                    .fill(canSend ? AppColors.primaryButton : AppColors.surfaceElevated)
-                                    .frame(width: 44, height: 44)
-                                if isSending {
-                                    ProgressView().tint(AppColors.onPrimaryButton)
-                                } else {
+                                    .fill(AppColors.alertRed)
+                                    .frame(width: 10, height: 10)
+                                Text(formatAudioDuration(voiceManager.recordingSeconds))
+                                    .font(AppFont.titleBold(14))
+                                    .foregroundStyle(AppColors.ink)
+                                    .monospacedDigit()
+
+                                HStack(spacing: 3) {
+                                    let factors: [CGFloat] = [0.45, 0.85, 0.65, 1.0, 0.72, 0.9, 0.5, 0.8, 0.6, 0.95]
+                                    ForEach(Array(factors.enumerated()), id: \.offset) { _, f in
+                                        let h = 6 + 18 * min(1, max(0.1, voiceManager.micAmplitude * f))
+                                        Capsule()
+                                            .fill(AppColors.alertRed)
+                                            .frame(width: 3, height: h)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+
+                                Text("Merekam")
+                                    .font(AppFont.caption(11))
+                                    .foregroundStyle(AppColors.mutedInk)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(AppColors.alertRed.opacity(0.12), in: Capsule())
+
+                            Button {
+                                Task { await finishAndSendVoiceNote() }
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(AppColors.brandGreen)
+                                        .frame(width: 44, height: 44)
                                     Image(systemName: "paperplane.fill")
                                         .font(.system(size: 16, weight: .semibold))
-                                        .foregroundStyle(canSend ? AppColors.onPrimaryButton : AppColors.mutedInk)
+                                        .foregroundStyle(.white)
                                 }
                             }
+                            .disabled(isSending)
+                            .buttonStyle(.plain)
                         }
-                        .disabled(!canSend)
-                        .buttonStyle(.plain)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                    } else {
+                        HStack(spacing: 10) {
+                            Menu {
+                                Button {
+                                    showCamera = true
+                                } label: {
+                                    Label("Ambil dari Kamera", systemImage: "camera")
+                                }
+                                Button {
+                                    showPhotoPicker = true
+                                } label: {
+                                    Label("Pilih dari Galeri", systemImage: "photo.on.rectangle")
+                                }
+                            } label: {
+                                Image(systemName: "photo.badge.plus")
+                                    .font(.system(size: 20))
+                                    .foregroundStyle(AppColors.mutedInk)
+                                    .frame(width: 38, height: 38)
+                            }
+                            .disabled(isSending)
+
+                            TextField(
+                                selectedImage != nil ? "Tulis keterangan foto..." : "Tulis pesan...",
+                                text: $draftText,
+                                axis: .vertical
+                            )
+                            .font(AppFont.body(15))
+                            .foregroundStyle(AppColors.ink)
+                            .lineLimit(1...4)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(AppColors.surfaceElevated, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+
+                            let hasDraftOrPhoto = !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || selectedImage != nil
+                            Button {
+                                if hasDraftOrPhoto {
+                                    let text = draftText
+                                    draftText = ""
+                                    Task { await sendMessage(text, includeAttachment: true) }
+                                } else {
+                                    Task { await startVoiceRecording() }
+                                }
+                            } label: {
+                                ZStack {
+                                    Circle()
+                                        .fill(hasDraftOrPhoto ? AppColors.primaryButton : AppColors.brandGreen)
+                                        .frame(width: 44, height: 44)
+                                    if isSending {
+                                        ProgressView().tint(.white)
+                                    } else if hasDraftOrPhoto {
+                                        Image(systemName: "paperplane.fill")
+                                            .font(.system(size: 16, weight: .semibold))
+                                            .foregroundStyle(AppColors.onPrimaryButton)
+                                    } else {
+                                        Image(systemName: "mic.fill")
+                                            .font(.system(size: 17, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                    }
+                                }
+                            }
+                            .disabled(isSending)
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
                 }
                 .background(AppColors.surface)
             }
@@ -275,8 +343,12 @@ struct ChatRoomView: View {
         }
         .onAppear {
             NotificationService.shared.activeChatRoomId = roomId
+            voiceManager.onAutoStopMaxDuration = {
+                Task { await finishAndSendVoiceNote() }
+            }
         }
         .onDisappear {
+            voiceManager.cleanup()
             if NotificationService.shared.activeChatRoomId == roomId {
                 NotificationService.shared.activeChatRoomId = nil
             }
@@ -295,7 +367,11 @@ struct ChatRoomView: View {
         .alert(item: $messageToDelete) { msg in
             Alert(
                 title: Text("Hapus Pesan?"),
-                message: Text(msg.content.isEmpty ? "Foto ini akan dihapus dari obrolan." : "Pesan \"\(msg.content)\" akan dihapus dari obrolan."),
+                message: Text(
+                    (msg.audioUrl?.isEmpty == false)
+                        ? "Pesan suara ini akan dihapus dari obrolan."
+                        : (msg.content.isEmpty ? "Foto ini akan dihapus dari obrolan." : "Pesan \"\(msg.content)\" akan dihapus dari obrolan.")
+                ),
                 primaryButton: .destructive(Text("Hapus")) {
                     Task {
                         try? await ChatRepository.deleteMessage(msg.id)
@@ -321,6 +397,7 @@ struct ChatRoomView: View {
 
     private func messageBubble(_ msg: ChatMessage, isMe: Bool) -> some View {
         let hasImage = (msg.imageUrl?.isEmpty == false)
+        let hasAudio = (msg.audioUrl?.isEmpty == false)
         let hasText = !msg.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
         return HStack {
@@ -354,11 +431,68 @@ struct ChatRoomView: View {
                     .buttonStyle(.plain)
                 }
 
+                if let audioUrl = msg.audioUrl, !audioUrl.isEmpty {
+                    let isActive = voiceManager.playingMessageId == msg.id
+                    let isPlayingThis = isActive && voiceManager.isPlaying
+                    let progress = isActive ? voiceManager.playbackProgress : 0
+                    let durLabel = isPlayingThis
+                        ? formatAudioDuration(voiceManager.currentPlaybackSec)
+                        : formatAudioDuration(msg.audioDurationSec ?? 0)
+                    let fgColor = isMe ? AppColors.onPrimaryButton : AppColors.ink
+
+                    HStack(spacing: 10) {
+                        Button {
+                            voiceManager.togglePlay(messageId: msg.id, audioUrl: audioUrl)
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(isMe ? Color.white.opacity(0.22) : AppColors.brandGreen)
+                                    .frame(width: 40, height: 40)
+                                Image(systemName: isPlayingThis ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .buttonStyle(.plain)
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule()
+                                        .fill(isMe ? Color.white.opacity(0.28) : AppColors.hairline)
+                                        .frame(height: 5)
+                                    Capsule()
+                                        .fill(isMe ? Color.white : AppColors.brandGreen)
+                                        .frame(width: max(0, geo.size.width * progress), height: 5)
+                                }
+                            }
+                            .frame(height: 5)
+
+                            HStack {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "waveform")
+                                        .font(.system(size: 11))
+                                    Text("Pesan suara")
+                                        .font(AppFont.caption(11))
+                                }
+                                .foregroundStyle(fgColor.opacity(0.85))
+                                Spacer()
+                                Text(durLabel)
+                                    .font(AppFont.labelBold(11))
+                                    .foregroundStyle(fgColor)
+                                    .monospacedDigit()
+                            }
+                        }
+                    }
+                    .frame(width: 224)
+                    .padding(.vertical, 2)
+                }
+
                 if hasText {
                     Text(msg.content)
                         .font(AppFont.body(15))
                         .foregroundStyle(isMe ? AppColors.onPrimaryButton : AppColors.ink)
-                        .frame(maxWidth: hasImage ? 222 : nil, alignment: .leading)
+                        .frame(maxWidth: (hasImage || hasAudio) ? 222 : nil, alignment: .leading)
                         .padding(.horizontal, hasImage ? 6 : 0)
                         .padding(.top, hasImage ? 4 : 0)
                 }
@@ -436,6 +570,39 @@ struct ChatRoomView: View {
             }
         }
         await SupabaseManager.client.realtimeV2.removeChannel(channel)
+    }
+
+    private func startVoiceRecording() async {
+        guard !isSending && !voiceManager.isRecording else { return }
+        do {
+            try await voiceManager.requestPermissionAndStart()
+        } catch {
+            showToast(FriendlyError.format(error, fallback: "Gagal mengakses mikrofon."))
+        }
+    }
+
+    private func finishAndSendVoiceNote() async {
+        guard voiceManager.isRecording && !isSending else { return }
+        guard let clip = voiceManager.stopRecordingAndRead() else {
+            showToast("Rekaman terlalu singkat. Bicara minimal 1 detik.")
+            return
+        }
+
+        isSending = true
+        defer { isSending = false }
+        do {
+            let sent = try await ChatRepository.sendMessage(
+                roomId: roomId,
+                content: "",
+                audioData: clip.data,
+                audioDurationSec: clip.durationSec
+            )
+            if !messages.contains(where: { $0.id == sent.id }) {
+                messages.append(sent)
+            }
+        } catch {
+            showToast(FriendlyError.format(error, fallback: "Gagal mengirim pesan suara."))
+        }
     }
 
     private func sendMessage(_ text: String, includeAttachment: Bool) async {
