@@ -23,6 +23,8 @@
 		E2F3A4B5C6D708192A3B4C5E /* LidarMeasureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2A3B4C5D6E718293A4B5C6E /* LidarMeasureView.swift */; };
 		E3F4A5B6C7D8091A2B3C4D5F /* LightMonitorService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A4B5C6D7E8192A3B4C5D6F /* LightMonitorService.swift */; };
 		E4F5A6B7C8D90A1B2C3D4E50 /* VoiceNoteManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A5B6C7D8E91A2B3C4D5E60 /* VoiceNoteManager.swift */; };
+		E5F6A7B8C9D01B2C3D4E5F61 /* RouteNavigationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5A6B7C8D9E02B3C4D5E6F71 /* RouteNavigationManager.swift */; };
+		E6F7A8B9C0D12C3D4E5F6072 /* RouteNavigationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6A7B8C9D0E13C4D5E6F7082 /* RouteNavigationView.swift */; };
 		768E8D2442BA7247B7757BF2 /* SupabaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40D21859EB247B3812D415F6 /* SupabaseManager.swift */; };
 		7F39AC6CBC6CE832F2A0C62C /* MapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D25F9D4AF8912BEECD447162 /* MapView.swift */; };
 		831ACBDF90495F1CEB17C1A5 /* LocationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 840B4EF8C8271EC95DF052C1 /* LocationManager.swift */; };
@@ -67,6 +69,8 @@
 		F2A3B4C5D6E718293A4B5C6E /* LidarMeasureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LidarMeasureView.swift; sourceTree = "<group>"; };
 		F3A4B5C6D7E8192A3B4C5D6F /* LightMonitorService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightMonitorService.swift; sourceTree = "<group>"; };
 		F4A5B6C7D8E91A2B3C4D5E60 /* VoiceNoteManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceNoteManager.swift; sourceTree = "<group>"; };
+		F5A6B7C8D9E02B3C4D5E6F71 /* RouteNavigationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteNavigationManager.swift; sourceTree = "<group>"; };
+		F6A7B8C9D0E13C4D5E6F7082 /* RouteNavigationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteNavigationView.swift; sourceTree = "<group>"; };
 		C24B85686A1B511BF5C8FD79 /* ChatListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatListView.swift; sourceTree = "<group>"; };
 		C8AB2CE079255EE207BD9707 /* ChatRoomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRoomView.swift; sourceTree = "<group>"; };
 		D25F9D4AF8912BEECD447162 /* MapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapView.swift; sourceTree = "<group>"; };
@@ -151,6 +155,7 @@
 				F2A3B4C5D6E718293A4B5C6E /* LidarMeasureView.swift */,
 				D25F9D4AF8912BEECD447162 /* MapView.swift */,
 				E8B8F17F128DC5A2F602C894 /* ProfileView.swift */,
+				F6A7B8C9D0E13C4D5E6F7082 /* RouteNavigationView.swift */,
 				79BABFA083A255CD3A3F16CE /* VisualSearchView.swift */,
 			);
 			path = Views;
@@ -166,6 +171,7 @@
 				F3A4B5C6D7E8192A3B4C5D6F /* LightMonitorService.swift */,
 				840B4EF8C8271EC95DF052C1 /* LocationManager.swift */,
 				71196E48EDCE5E682408314B /* NotificationService.swift */,
+				F5A6B7C8D9E02B3C4D5E6F71 /* RouteNavigationManager.swift */,
 				F4A5B6C7D8E91A2B3C4D5E60 /* VoiceNoteManager.swift */,
 			);
 			path = Services;
@@ -280,9 +286,11 @@
 				E1F2A3B4C5D60718293A4B5D /* LidarScannerManager.swift in Sources */,
 				E3F4A5B6C7D8091A2B3C4D5F /* LightMonitorService.swift in Sources */,
 				E4F5A6B7C8D90A1B2C3D4E50 /* VoiceNoteManager.swift in Sources */,
+				E5F6A7B8C9D01B2C3D4E5F61 /* RouteNavigationManager.swift in Sources */,
 				3949E2BEC3F1C0290E7C3897 /* AuthView.swift in Sources */,
 				C1D2E3F405162738495A6B7C /* BiometricLockView.swift in Sources */,
 				E2F3A4B5C6D708192A3B4C5E /* LidarMeasureView.swift in Sources */,
+				E6F7A8B9C0D12C3D4E5F6072 /* RouteNavigationView.swift in Sources */,
 				DB71FF10200DF717745A9B76 /* ChatListView.swift in Sources */,
 				98AD9CC02A0A869138FCCFB7 /* ChatRoomView.swift in Sources */,
 				9954DC2031BF29C93D336E6B /* DonateView.swift in Sources */,

@@ -85,6 +85,7 @@ import com.example.berbagibarang.services.DistanceUtils
 import com.example.berbagibarang.services.ExternalIntentHelper
 import com.example.berbagibarang.services.ImageUtils
 import com.example.berbagibarang.services.LocationService
+import com.example.berbagibarang.services.NavigationDestination
 import com.example.berbagibarang.services.PlaceInfo
 import com.example.berbagibarang.services.UserCoordinates
 import com.example.berbagibarang.ui.components.FriendlyErrorCard
@@ -114,7 +115,8 @@ fun ItemDetailScreen(
     itemId: String,
     onBack: () -> Unit,
     onOpenChatRoom: (String) -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") onOpenChatList: () -> Unit = {}
+    @Suppress("UNUSED_PARAMETER") onOpenChatList: () -> Unit = {},
+    onStartNavigation: (NavigationDestination) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -422,7 +424,7 @@ fun ItemDetailScreen(
                             color = MaterialTheme.colorScheme.onBackground
                         )
 
-                        // Peta Mini + Rute Google Maps
+                        // Peta Mini + Rute & Pengarahan In-App + Fallback Google Maps
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(
                                 modifier = Modifier
@@ -441,45 +443,83 @@ fun ItemDetailScreen(
                                 )
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable {
-                                        ExternalIntentHelper.openGoogleMapsNavigation(
-                                            context = context,
-                                            latitude = currentItem.latitude,
-                                            longitude = currentItem.longitude,
-                                            label = currentItem.title
-                                        ).onFailure { err ->
-                                            scope.launch {
-                                                snackbarHostState.showSnackbar(
-                                                    err.message ?: "Tidak dapat membuka Google Maps."
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = BrandGreen,
+                                    modifier = Modifier
+                                        .weight(1.55f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable {
+                                            onStartNavigation(
+                                                NavigationDestination(
+                                                    title = currentItem.title,
+                                                    areaLabel = currentItem.areaLabel,
+                                                    latitude = currentItem.latitude,
+                                                    longitude = currentItem.longitude
                                                 )
+                                            )
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxSize(),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Directions,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(7.dp))
+                                        Text(
+                                            text = "Rute & Pengarahan",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable {
+                                            ExternalIntentHelper.openGoogleMapsNavigation(
+                                                context = context,
+                                                latitude = currentItem.latitude,
+                                                longitude = currentItem.longitude,
+                                                label = currentItem.title
+                                            ).onFailure { err ->
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(
+                                                        err.message ?: "Tidak dapat membuka Google Maps."
+                                                    )
+                                                }
                                             }
                                         }
-                                    }
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxSize(),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Directions,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = "Navigasi ke Google Maps",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxSize(),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Google Maps",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                             }
                         }

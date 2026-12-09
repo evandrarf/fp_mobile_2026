@@ -76,8 +76,8 @@ import coil3.compose.AsyncImage
 import com.example.berbagibarang.data.Item
 import com.example.berbagibarang.data.ItemRepository
 import com.example.berbagibarang.services.DistanceUtils
-import com.example.berbagibarang.services.ExternalIntentHelper
 import com.example.berbagibarang.services.LocationService
+import com.example.berbagibarang.services.NavigationDestination
 import com.example.berbagibarang.services.UserCoordinates
 import com.example.berbagibarang.ui.components.CategoryBadge
 import com.example.berbagibarang.ui.components.InteractiveItemsMap
@@ -91,7 +91,8 @@ private const val MAP_CATEGORY_ALL = "Semua"
 
 @Composable
 fun MapScreen(
-    onItemClick: (String) -> Unit = {}
+    onItemClick: (String) -> Unit = {},
+    onStartNavigation: (NavigationDestination) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -405,16 +406,14 @@ fun MapScreen(
                         distanceKm = distanceKm,
                         onDismiss = { selectedItemId = null },
                         onNavigateClick = {
-                            ExternalIntentHelper.openGoogleMapsNavigation(
-                                context = context,
-                                latitude = item.latitude,
-                                longitude = item.longitude,
-                                label = item.title
-                            ).onFailure { err ->
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(err.message ?: "Gagal membuka Google Maps.")
-                                }
-                            }
+                            onStartNavigation(
+                                NavigationDestination(
+                                    title = item.title,
+                                    areaLabel = item.areaLabel,
+                                    latitude = item.latitude,
+                                    longitude = item.longitude
+                                )
+                            )
                         },
                         onDetailClick = { onItemClick(item.id) }
                     )

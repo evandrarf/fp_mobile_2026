@@ -34,6 +34,7 @@ import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polyline
 import java.io.File
 
 private object OsmConfig {
@@ -410,5 +411,224 @@ private fun createUserDotDrawable(context: Context): Drawable {
     canvas.drawCircle(c, c, size * 0.28f, borderPaint)
     canvas.drawCircle(c, c, size * 0.21f, corePaint)
 
+    return BitmapDrawable(context.resources, bitmap)
+}
+
+@Composable
+fun OsmRouteNavigationMap(
+    destinationLat: Double,
+    destinationLng: Double,
+    destinationTitle: String,
+    userLocation: UserCoordinates?,
+    userBearing: Float?,
+    routePoints: List<UserCoordinates>,
+    activeStepLocation: UserCoordinates?,
+    isGuiding: Boolean,
+    followUser: Boolean,
+    cameraAction: Pair<Int, MapCameraAction?>,
+    onUserDraggedMap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestOnUserDragged by rememberUpdatedState(onUserDraggedMap)
+
+    remember { OsmConfig.ensureInitialized(context); true }
+
+    val destinationPin = remember(context) {
+        createPinDrawable(context, fillColor = 0xFFEF4444.toInt(), borderColor = AndroidColor.WHITE, sizeDp = 42f)
+    }
+    val userDot = remember(context) { createUserDotDrawable(context) }
+    val userArrow = remember(context) { createUserNavigationArrowDrawable(context) }
+    val maneuverDot = remember(context) { createManeuverWaypointDrawable(context) }
+
+    val mapView = remember {
+        MapView(context).apply {
+            setTileSource(TileSourceFactory.MAPNIK)
+            setMultiTouchControls(true)
+            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+            minZoomLevel = 4.0
+            maxZoomLevel = 19.5
+            controller.setZoom(15.0)
+            controller.setCenter(GeoPoint(destinationLat, destinationLng))
+            setOnTouchListener { _, event ->
+                if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+                    latestOnUserDragged()
+                }
+                false
+            }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, mapView) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        mapView.onResume()
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            mapView.onPause()
+            mapView.onDetach()
+        }
+    }
+
+    // Ikuti posisi GPS pengguna saat mode pengarahan aktif
+    LaunchedEffect(userLocation, isGuiding, followUser) {
+        if (followUser && userLocation != null) {
+            val targetZoom = if (isGuiding) 17.5 else 15.5
+            mapView.controller.animateTo(GeoPoint(userLocation.lat, userLocation.lng), targetZoom, 450L)
+        }
+    }
+
+    // Eksekusi aksi kamera manual (Fit Rute / Recenter)
+    LaunchedEffect(cameraAction.first) {
+        when (val action = cameraAction.second) {
+            is MapCameraAction.CenterOn -> {
+                mapView.controller.animateTo(GeoPoint(action.lat, action.lng), action.zoom, 450L)
+            }
+            is MapCameraAction.FitPoints -> {
+                if (action.points.isNotEmpty()) {
+                    applyFitPoints(mapView, action.points)
+                }
+            }
+            null -> Unit
+        }
+    }
+
+    AndroidView(
+        factory = { mapView },
+        modifier = modifier,
+        update = { view ->
+            view.overlays.clear()
+
+            val density = context.resources.displayMetrics.density
+
+            // Garis rute jalan (outer casing putih + inner hijau khas BerbagiBarang)
+            if (routePoints.size >= 2) {
+                val geoPoints = routePoints.map { GeoPoint(it.lat, it.lng) }
+
+                val casingLine = Polyline(view).apply {
+                    setPoints(geoPoints)
+                    outlinePaint.color = AndroidColor.WHITE
+                    outlinePaint.strokeWidth = 9.5f * density
+                    outlinePaint.strokeCap = Paint.Cap.ROUND
+                    outlinePaint.strokeJoin = Paint.Join.ROUND
+                    outlinePaint.isAntiAlias = true
+                }
+                view.overlays.add(casingLine)
+
+                val mainLine = Polyline(view).apply {
+                    setPoints(geoPoints)
+                    outlinePaint.color = 0xFF24A841.toInt()
+                    outlinePaint.strokeWidth = 6.0f * density
+                    outlinePaint.strokeCap = Paint.Cap.ROUND
+                    outlinePaint.strokeJoin = Paint.Join.ROUND
+                    outlinePaint.isAntiAlias = true
+                }
+                view.overlays.add(mainLine)
+            }
+
+            // Penanda titik belokan aktif saat pengarahan live
+            if (isGuiding && activeStepLocation != null) {
+                val turnMarker = Marker(view).apply {
+                    position = GeoPoint(activeStepLocation.lat, activeStepLocation.lng)
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                    icon = maneuverDot
+                    setInfoWindow(null)
+                }
+                view.overlays.add(turnMarker)
+            }
+
+            // Pin lokasi tujuan
+            val destMarker = Marker(view).apply {
+                position = GeoPoint(destinationLat, destinationLng)
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                icon = destinationPin
+                title = destinationTitle
+                setInfoWindow(null)
+            }
+            view.overlays.add(destMarker)
+
+            // Marker posisi pengguna saat ini
+            if (userLocation != null) {
+                val userMarker = Marker(view).apply {
+                    position = GeoPoint(userLocation.lat, userLocation.lng)
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                    if (isGuiding && userBearing != null) {
+                        icon = userArrow
+                        rotation = -userBearing
+                    } else {
+                        icon = userDot
+                        rotation = 0f
+                    }
+                    title = "Lokasi Anda"
+                    setInfoWindow(null)
+                }
+                view.overlays.add(userMarker)
+            }
+
+            view.invalidate()
+        }
+    )
+}
+
+private fun createUserNavigationArrowDrawable(context: Context): Drawable {
+    val density = context.resources.displayMetrics.density
+    val size = (38f * density).toInt().coerceAtLeast(32)
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val c = size / 2f
+
+    val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x382563EB
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(c, c, size * 0.46f, haloPaint)
+
+    val arrowPath = Path().apply {
+        moveTo(c, size * 0.14f)
+        lineTo(size * 0.76f, size * 0.78f)
+        lineTo(c, size * 0.62f)
+        lineTo(size * 0.24f, size * 0.78f)
+        close()
+    }
+    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 3f * density
+        strokeJoin = Paint.Join.ROUND
+    }
+    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF2563EB.toInt()
+        style = Paint.Style.FILL
+    }
+    canvas.drawPath(arrowPath, strokePaint)
+    canvas.drawPath(arrowPath, fillPaint)
+
+    return BitmapDrawable(context.resources, bitmap)
+}
+
+private fun createManeuverWaypointDrawable(context: Context): Drawable {
+    val density = context.resources.displayMetrics.density
+    val size = (20f * density).toInt().coerceAtLeast(18)
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val c = size / 2f
+
+    val outer = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.WHITE
+        style = Paint.Style.FILL
+    }
+    val inner = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF111827.toInt()
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(c, c, size * 0.45f, outer)
+    canvas.drawCircle(c, c, size * 0.28f, inner)
     return BitmapDrawable(context.resources, bitmap)
 }

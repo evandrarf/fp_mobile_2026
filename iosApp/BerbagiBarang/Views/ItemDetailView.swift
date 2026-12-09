@@ -20,6 +20,7 @@ struct ItemDetailView: View {
     @State private var pendingDialogAction: DetailDialogAction?
     @State private var showEditSheet = false
     @State private var isDeletingItem = false
+    @State private var navigationTarget: NavDestination?
 
     private enum DetailDialogAction: Identifiable {
         case requestClaim, confirmDonor, cancelClaim, deleteItem
@@ -115,20 +116,39 @@ struct ItemDetailView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .allowsHitTesting(false)
 
-                        Button {
-                            openMaps(lat: currentItem.latitude, lng: currentItem.longitude, title: currentItem.title)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
-                                Text("Navigasi ke Apple Maps")
+                        HStack(spacing: 8) {
+                            Button {
+                                navigationTarget = NavDestination(
+                                    title: currentItem.title,
+                                    areaLabel: currentItem.areaLabel,
+                                    latitude: currentItem.latitude,
+                                    longitude: currentItem.longitude
+                                )
+                            } label: {
+                                HStack(spacing: 7) {
+                                    Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
+                                    Text("Rute & Pengarahan")
+                                }
+                                .font(AppFont.labelBold(14))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 50)
+                                .background(AppColors.brandGreen, in: Capsule())
                             }
-                            .font(AppFont.bodyMedium(14))
-                            .foregroundStyle(AppColors.ink)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(AppColors.surface, in: Capsule())
+                            .buttonStyle(.plain)
+
+                            Button {
+                                openMaps(lat: currentItem.latitude, lng: currentItem.longitude, title: currentItem.title)
+                            } label: {
+                                Text("Apple Maps")
+                                    .font(AppFont.labelBold(13))
+                                    .foregroundStyle(AppColors.ink)
+                                    .padding(.horizontal, 16)
+                                    .frame(height: 50)
+                                    .background(AppColors.surface, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
 
                         // Two-Way Handover Verification Card
                         twoWayVerificationCard(item: currentItem)
@@ -331,6 +351,9 @@ struct ItemDetailView: View {
         }
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
+        .fullScreenCover(item: $navigationTarget) { dest in
+            RouteNavigationView(destination: dest)
+        }
         .sheet(isPresented: $showEditSheet) {
             if let currentItem = item {
                 EditItemSheet(item: currentItem) { updated in

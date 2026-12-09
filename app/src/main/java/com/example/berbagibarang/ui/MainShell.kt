@@ -47,6 +47,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.berbagibarang.core.supabase
 import com.example.berbagibarang.services.FcmTokenManager
+import com.example.berbagibarang.services.NavigationDestination
 import com.example.berbagibarang.services.NotificationHelper
 import com.example.berbagibarang.services.RealtimeNotificationManager
 import com.example.berbagibarang.ui.chat.ChatListScreen
@@ -55,6 +56,8 @@ import com.example.berbagibarang.ui.detail.ItemDetailScreen
 import com.example.berbagibarang.ui.donate.DonateScreen
 import com.example.berbagibarang.ui.home.HomeScreen
 import com.example.berbagibarang.ui.map.MapScreen
+import com.example.berbagibarang.ui.map.NavigationTargetStore
+import com.example.berbagibarang.ui.map.RouteNavigationScreen
 import com.example.berbagibarang.ui.profile.ProfileScreen
 import com.example.berbagibarang.ui.search.VisualSearchScreen
 import io.github.jan.supabase.auth.auth
@@ -62,6 +65,7 @@ import io.github.jan.supabase.auth.auth
 private const val ROUTE_ITEM_DETAIL = "item_detail/{itemId}"
 private const val ROUTE_CHAT_LIST = "chat_list"
 private const val ROUTE_CHAT_ROOM = "chat_room/{roomId}"
+private const val ROUTE_NAVIGATION = "route_navigation"
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
@@ -118,6 +122,13 @@ fun MainShell() {
         }
     }
 
+    fun openRouteNavigation(destination: NavigationDestination) {
+        NavigationTargetStore.pendingDestination = destination
+        nav.navigate(ROUTE_NAVIGATION) {
+            launchSingleTop = true
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -136,7 +147,10 @@ fun MainShell() {
                 )
             }
             composable("map") {
-                MapScreen(onItemClick = { itemId -> nav.navigate("item_detail/$itemId") })
+                MapScreen(
+                    onItemClick = { itemId -> nav.navigate("item_detail/$itemId") },
+                    onStartNavigation = { dest -> openRouteNavigation(dest) }
+                )
             }
             composable("donate") { DonateScreen() }
             composable("search") {
@@ -157,8 +171,20 @@ fun MainShell() {
                     itemId = itemId,
                     onBack = { nav.popBackStack() },
                     onOpenChatRoom = { roomId -> nav.navigate("chat_room/$roomId") },
-                    onOpenChatList = { nav.navigate(ROUTE_CHAT_LIST) }
+                    onOpenChatList = { nav.navigate(ROUTE_CHAT_LIST) },
+                    onStartNavigation = { dest -> openRouteNavigation(dest) }
                 )
+            }
+            composable(ROUTE_NAVIGATION) {
+                val dest = NavigationTargetStore.pendingDestination
+                if (dest != null) {
+                    RouteNavigationScreen(
+                        destination = dest,
+                        onBack = { nav.popBackStack() }
+                    )
+                } else {
+                    LaunchedEffect(Unit) { nav.popBackStack() }
+                }
             }
             composable(ROUTE_CHAT_LIST) {
                 ChatListScreen(

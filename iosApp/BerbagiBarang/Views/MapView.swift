@@ -11,6 +11,7 @@ struct MapView: View {
     @State private var selectedCategory = "Semua"
     @State private var onlyAvailable = true
     @State private var selectedItem: Item?
+    @State private var navigationTarget: NavDestination?
     @State private var cameraPosition: MapCameraPosition = .region(
         MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: -7.2820, longitude: 112.7944),
@@ -183,6 +184,9 @@ struct MapView: View {
                 )
             }
         }
+        .fullScreenCover(item: $navigationTarget) { dest in
+            RouteNavigationView(destination: dest)
+        }
     }
 
     private func pinColor(for item: Item) -> Color {
@@ -247,7 +251,12 @@ struct MapView: View {
 
             HStack(spacing: 10) {
                 Button {
-                    openMaps(lat: item.latitude, lng: item.longitude, title: item.title)
+                    navigationTarget = NavDestination(
+                        title: item.title,
+                        areaLabel: item.areaLabel,
+                        latitude: item.latitude,
+                        longitude: item.longitude
+                    )
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.triangle.turn.up.right.diamond")
